@@ -1307,7 +1307,7 @@
   const somme = l => l.reduce((s, a) => s + totalAchat(a), 0);
   let tresorDom = "alchimie", tresorVue = "ventes", tresorQui = null, vueOffre = "ouverte";
   // Ventes, ajouts et retraits : chacun dans SON onglet (Elvara/Amaury en alchimie, Edmond en cuisine, employés partout)
-  // Les employés (Aldéric, Roland, Ayden) travaillent pour la Fiole (alchimie)
+  // Les employés (Aldéric, Roland, Ayden, Hestelle) travaillent pour la Fiole (alchimie)
   const peutVendre = d => !!session && (responsable() || d === "alchimie");
   const estMoi = qui => !!session && norm(qui) === norm(session.nom);
   const peutSupprimer = () => responsable();
@@ -1318,12 +1318,14 @@
   const STATUT_OFFRE = { ouverte: "Ouverte", "en-cours": "En cours", validee: "Validée" };
   const ROLE_LIB = { gerante: "Alchimie", cuisinier: "Cuisine", employe: "Employé" };
   // Personnes d'une trésorerie : l'équipe de cette partie, plus toute personne ayant déjà vendu
+  // (sauf les anciens employés : leurs ventes restent seulement dans l'historique)
   function personnes(d, V, Mt) {
     // Fiole : les responsables et les employés ; Marmite : les responsables
     const l = EQUIPE.filter(p => d === "cuisine" ? p.role !== "employe" : true).map(p => p.nom);
     const plus = [...V.map(v => v.vendeur), ...Mt.map(m => m.par)];
     if (session && peutVendre(d)) plus.push(session.nom);
-    plus.filter(Boolean).forEach(n => { if (!l.some(x => norm(x) === norm(n))) l.push(n); });
+    const ancien = n => (typeof ANCIENS !== "undefined" ? ANCIENS : []).some(a => norm(a) === norm(n));
+    plus.filter(Boolean).forEach(n => { if (!ancien(n) && !l.some(x => norm(x) === norm(n))) l.push(n); });
     return l;
   }
   const roleDe = n => (EQUIPE.find(p => norm(p.nom) === norm(n)) || {}).role;

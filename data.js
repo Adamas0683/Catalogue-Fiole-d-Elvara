@@ -54,7 +54,11 @@ const EQUIPE = [
   { nom: "Aldéric", role: "employe" },
   { nom: "Roland", role: "employe" },
   { nom: "Ayden", role: "employe" },
+  { nom: "Hestelle", role: "employe" },
 ];
+// Anciens employés : plus de compte ni d'onglet dans la trésorerie ;
+// leurs ventes restent seulement dans l'historique.
+const ANCIENS = ["Belrand", "Askaal"];
 
 // Châtelleries de Bordeciel (utilisées pour la carte et les accords)
 const CHATELLERIES = ["Haafingar", "Hjaalmarche", "la Crevasse", "Blancherive", "Épervine", "le Clos", "Fortdhiver", "Estemarche", "la Brèche"];
