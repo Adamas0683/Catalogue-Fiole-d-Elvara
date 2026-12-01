@@ -27,6 +27,9 @@
 // Mots de passe : à remplacer ICI, dans l'éditeur Apps Script uniquement
 // (jamais dans le fichier publié sur GitHub). Un mot de passe qui commence
 // encore par « change-moi » est refusé.
+// Version de ce fichier : affichée sous le formulaire de connexion du site,
+// pour vérifier que la « Nouvelle version » a bien été publiée.
+const VERSION_SERVEUR = "2026-12-01";
 const MDP_GERANTE = "change-moi-gerante";      // Elvara (alchimie)
 const MDP_AMAURY = "change-moi-amaury";        // Amaury (mêmes droits qu'Elvara)
 const MDP_CUISINIER = "change-moi-cuisinier";  // Edmond (cuisine)
@@ -219,7 +222,8 @@ function publique() {
     const k = d.packs[id];
     return { id: id, nom: k.nom, description: k.description || "", prix: k.prix, lignes: (k.lignes || []).filter(l => INTERDITS.indexOf(String(l.article)) < 0) };
   });
-  return { potions: potions, packs: packs, vedettes: { potions: sans(r.potions), plats: sans(r.plats), vedettes: sans(r.vedettes) }, maj: prop("maj") };
+  return { potions: potions, packs: packs, vedettes: { potions: sans(r.potions), plats: sans(r.plats), vedettes: sans(r.vedettes) }, maj: prop("maj"),
+    serveur: { version: VERSION_SERVEUR, comptes: Object.keys(COMPTES) } };
 }
 
 /* ---------- Espace privé ---------- */
@@ -243,7 +247,9 @@ function traiter(e) {
   const attendu = compte ? String(COMPTES[compte].mdp).trim() : "";
   if (!compte || !mdp || /^change-moi/.test(attendu) || mdp !== attendu) {
     cache.put(cle, String(essais + 1), BLOCAGE_SECONDES);
-    return json({ erreur: compte && /^change-moi/.test(attendu) ? "Le mot de passe de ce compte n'est pas encore défini dans le script." : "Identifiant ou mot de passe incorrect." });
+    return json({ erreur: !compte ? "Ce compte n'existe pas sur le serveur en ligne (version " + VERSION_SERVEUR + "). Vérifiez l'identifiant, ou publiez une nouvelle version du script."
+      : /^change-moi/.test(attendu) ? "Le mot de passe de ce compte n'est pas encore défini dans le script."
+      : "Mot de passe incorrect (attention aux majuscules et aux accents)." });
   }
   if (essais) cache.remove(cle);
   const role = COMPTES[compte].role;
@@ -702,6 +708,31 @@ function corrigerVendeursCuisine() {
 }
 
 /* ---------- À lancer une fois depuis l'éditeur (bouton « Exécuter ») ---------- */
+/* ---------- Export des ventes du mois (à lancer depuis l'éditeur Apps Script) ----------
+   Choisir « exporterVentesDuMois » dans la liste des fonctions, puis « Exécuter » :
+   crée (ou remplace) l'onglet « Ventes AAAA-MM » du classeur avec les ventes du mois en cours.
+   Pour un autre mois : exporterVentesMois("2026-11"). */
+function exporterVentesDuMois() {
+  return exporterVentesMois(Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM"));
+}
+function exporterVentesMois(mois) {
+  const d = lireTout();
+  const L = Object.keys(d.ventes).map(id => d.ventes[id]).filter(v => String(v.date || "").indexOf(mois) === 0)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.cree || "").localeCompare(String(b.cree || "")));
+  const partie = v => (v.domaine || (v.type === "nourriture" ? "cuisine" : "alchimie")) === "cuisine" ? "La Marmite" : "La Fiole";
+  const lignes = L.map(v => [v.date, partie(v), v.vendeur || "", v.type || "", String(v.article || ""), Number(v.qte) || 0,
+    Number(v.prix) || 0, Math.round((Number(v.qte) || 0) * (Number(v.prix) || 0) * 100) / 100, v.client || "", v.packNom || "", v.stock === false ? "non" : "oui"]);
+  const nom = "Ventes " + mois, c = classeur();
+  let f = c.getSheetByName(nom); if (f) f.clear(); else f = c.insertSheet(nom);
+  f.appendRow(["Date", "Partie", "Vendeur", "Type", "Article (identifiant)", "Qté", "Prix unitaire", "Total", "Client", "Pack", "Stock retiré"]);
+  if (lignes.length) f.getRange(2, 1, lignes.length, lignes[0].length).setValues(lignes);
+  const total = lignes.reduce((t, l) => t + l[7], 0);
+  f.appendRow([]); f.appendRow(["Total du mois", "", "", "", "", lignes.reduce((t, l) => t + l[5], 0), "", Math.round(total * 100) / 100]);
+  f.setFrozenRows(1); f.autoResizeColumns(1, 11);
+  Logger.log(lignes.length + " vente(s) exportée(s) dans l'onglet « " + nom + " » — total " + total + " septims.");
+  return lignes.length;
+}
+
 function installer() {
   feuille("Données"); feuille("Historique");
   Logger.log("Feuille de données : " + classeur().getUrl());

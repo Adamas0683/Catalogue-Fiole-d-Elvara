@@ -25,6 +25,18 @@
     set(k, v) { try { sessionStorage.setItem("fiole-" + k, JSON.stringify(v)); } catch (e) {} },
   };
 
+  // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
+  // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
+  const VERSION_ATTENDUE = "2026-12-01";
+  if (API) fetch(API).then(r => r.json()).then(r => {
+    const z = document.getElementById("c-serveur"); if (!z) return;
+    const s = r && r.serveur;
+    if (!s) { z.innerHTML = "Serveur en ligne : ancienne version du script. Collez le nouveau <b>serveur.gs</b> et publiez une <b>Nouvelle version</b> (Déployer → Gérer les déploiements)."; z.classList.add("alerte"); return; }
+    const vieux = String(s.version) < VERSION_ATTENDUE;
+    z.innerHTML = `Serveur en ligne : version du ${esc(s.version)} · comptes : ${(s.comptes || []).map(esc).join(", ")}`
+      + (vieux ? "<br>Ce n'est pas la dernière version : publiez une <b>Nouvelle version</b> du script." : "");
+    z.classList.toggle("alerte", vieux);
+  }).catch(() => {});
   const byIng = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
   const byPot = Object.fromEntries(POTIONS.map(p => [p.id, p]));
   const CATS = ["Breuvages", "Soins et restauration", "Endurance", "Renforts", "Protections", "Poisons", "Nourriture"];
