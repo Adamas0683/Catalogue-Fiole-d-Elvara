@@ -263,6 +263,18 @@ MISE EN PLACE (une seule fois, 5 minutes) — à faire par la gérante
   L'onglet « Historique » de la feuille Google garde la trace de chaque
   modification (date, personne, rôle, élément modifié).
 
+VÉRIFIER LE SERVEUR EN LIGNE
+  Sous le formulaire de connexion : « Serveur en ligne : version du … ·
+  comptes : … ». Si la version n'est pas la dernière, ou si un compte
+  manque, la « Nouvelle version » du script n'a pas été publiée sur le
+  déploiement utilisé par le site (l'adresse de config.js).
+
+EXPORT DES VENTES DU MOIS (dans l'éditeur Apps Script)
+  Choisir la fonction « exporterVentesDuMois » puis « Exécuter » : un
+  onglet « Ventes AAAA-MM » est créé dans le classeur avec les ventes du
+  mois en cours et le total. Le site garde aussi son export CSV (Journal
+  ou Trésorerie > Export CSV), avec les noms des articles.
+
 AU QUOTIDIEN
   Les fenêtres (ventes, achats, etc.) ne se ferment plus en cliquant à
   côté : utilisez Annuler ou ✕.

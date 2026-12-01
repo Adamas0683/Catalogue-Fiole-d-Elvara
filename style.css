@@ -946,3 +946,7 @@ body.front-edit .sceau-ing { opacity: .45; }
 .ct-sigs { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0; font-size: .88rem; }
 .ct-sig.ok { color: var(--vert); }
 .ct-texte { font-family: inherit; font-size: .92rem; line-height: 1.5; }
+/* Version du serveur sous la connexion */
+.c-serveur { font-size: .8rem; margin: 12px 0 0; text-align: center; }
+.c-serveur:empty { display: none; }
+.c-serveur.alerte { color: var(--rouge-fonce); font-style: normal; }
