@@ -31,11 +31,11 @@
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
-    if (!s) { z.innerHTML = "Serveur en ligne : ancienne version du script. Collez le nouveau <b>serveur.gs</b> et publiez une <b>Nouvelle version</b> (Déployer → Gérer les déploiements)."; z.classList.add("alerte"); return; }
+    if (!s) { z.innerHTML = "Serveur en ligne : ancienne version du script. Collez le nouveau <b>serveur.gs</b> et publiez une <b>Nouvelle version</b> (Déployer → Gérer les déploiements)."; z.classList.add("c-alerte"); return; }
     const vieux = String(s.version) < VERSION_ATTENDUE;
     z.innerHTML = `Serveur en ligne : version du ${esc(s.version)} · comptes : ${(s.comptes || []).map(esc).join(", ")}`
       + (vieux ? "<br>Ce n'est pas la dernière version : publiez une <b>Nouvelle version</b> du script." : "");
-    z.classList.toggle("alerte", vieux);
+    z.classList.toggle("c-alerte", vieux);
   }).catch(() => {});
   const byIng = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
   const byPot = Object.fromEntries(POTIONS.map(p => [p.id, p]));
@@ -2146,10 +2146,52 @@
   const NIVEAUX = ["Novice", "Apprenti", "Adepte", "Expert", "Maître"];
   const STATUTS_FO = { demandee: ["Demandée", "bas"], payee: ["Payée, en cours", "attente"], obtenue: ["Obtenue", "ok"], echouee: ["Échouée", "rupture"], refusee: ["Refusée", "rupture"] };
   const POCHES_NOM = { alchimie: "la Fiole", cuisine: "la Marmite", eaunoire: "l'Eau Noire" };
+  // Formation d'alchimie : un cursus en 3 cycles, à suivre dans l'ordre
+  const FO_ALCH = "Alchimie";
+  const CYCLES_ALCH = [{ niveau: "Cycle 1", prix: 250 }, { niveau: "Cycle 2", prix: 500 }, { niveau: "Cycle 3", prix: 1000 }];
+  const niveauxDe = ec => ec === FO_ALCH ? CYCLES_ALCH.map(c => c.niveau) : NIVEAUX;
+  const prixCycle = niv => (CYCLES_ALCH.find(c => c.niveau === niv) || {}).prix;
+  // État d'un cycle pour une personne : obtenue > payee > demandee > echouee/refusee (la plus récente) > a-faire
+  function etatCycle(F, nom, niv) {
+    const de = F.filter(f => f.ecole === FO_ALCH && f.niveau === niv && norm(f.employe) === norm(nom));
+    for (const st of ["obtenue", "payee", "demandee"]) { const f = de.find(x => x.statut === st); if (f) return f; }
+    return de[0] || null;   // F est trié du plus récent au plus ancien
+  }
+  // Cycles que l'on peut demander : le premier non obtenu, si le précédent est obtenu et qu'il n'est pas déjà demandé ou en cours
+  function cycleSuivant(F, nom) {
+    for (let i = 0; i < CYCLES_ALCH.length; i++) {
+      const e = etatCycle(F, nom, CYCLES_ALCH[i].niveau);
+      if (e && e.statut === "obtenue") continue;
+      return e && (e.statut === "payee" || e.statut === "demandee") ? null : i;
+    }
+    return null;   // cursus terminé
+  }
   const formations = () => Object.keys(D.formations || {}).map(id => Object.assign({ id }, D.formations[id])).sort((a, b) => String(b.cree || "").localeCompare(String(a.cree || "")));
   const employesFo = () => EQUIPE.filter(e => e.role === "employe").map(e => e.nom);
+  const equipeFo = () => EQUIPE.map(e => e.nom).filter(n => !(typeof ANCIENS !== "undefined" ? ANCIENS : []).some(a => norm(a) === norm(n)));
+  // Personnes affichées : les employés, plus toute personne ayant une formation de ce type
+  const gensFo = (F, alch) => { const out = employesFo();
+    F.filter(f => (f.ecole === FO_ALCH) === alch).forEach(f => { if (!out.some(n => norm(n) === norm(f.employe))) out.push(f.employe); }); return out; };
+  function renderCursusAlchimie(F) {
+    const gens = gensFo(F, true);
+    $("#fo-alchimie").innerHTML = gens.map(n => {
+      const etats = CYCLES_ALCH.map(c => etatCycle(F, n, c.niveau));
+      const obtenus = etats.filter(e => e && e.statut === "obtenue").length;
+      const enCours = etats.findIndex(e => e && e.statut === "payee"), demande = etats.findIndex(e => e && e.statut === "demandee");
+      const ou = obtenus === CYCLES_ALCH.length ? `<span class="etat ok">Cursus terminé</span>`
+        : enCours >= 0 ? `<span class="etat attente">${CYCLES_ALCH[enCours].niveau} en cours</span>`
+        : demande >= 0 ? `<span class="etat bas">${CYCLES_ALCH[demande].niveau} demandé</span>`
+        : obtenus ? `<span class="etat">${CYCLES_ALCH[obtenus - 1].niveau} obtenu</span>` : `<span class="mute">Pas commencé</span>`;
+      const paye = F.filter(f => f.ecole === FO_ALCH && norm(f.employe) === norm(n) && f.payeLe).reduce((t, f) => t + (+f.cout || 0), 0);
+      const etapes = CYCLES_ALCH.map((c, i) => { const e = etats[i], st = e ? e.statut : "a-faire";
+        const lib = { obtenue: "✓ Obtenu", payee: "En cours", demandee: "Demandé", echouee: "Échoué", refusee: "Refusé", "a-faire": "À faire" }[st] || st;
+        return `<li class="cy cy-${st}" title="${esc(c.niveau)} — ${nb(c.prix)} ${M}"><b>${esc(c.niveau)}</b><small>${nb(c.prix)} ${M}</small><span>${lib}</span></li>`; }).join("");
+      return `<div class="cy-ligne"><div class="cy-qui"><b>${esc(n)}</b>${ou}<small class="mute">${obtenus}/${CYCLES_ALCH.length} cycle${obtenus > 1 ? "s" : ""}${paye ? ` · ${nb(paye)} ${M} payés` : ""}</small></div>
+        <ol class="cy-etapes">${etapes}</ol></div>`; }).join("") || `<p class="vide">Aucun employé.</p>`;
+  }
   function renderFormations() {
-    const F = formations(), E = employesFo();
+    const F = formations(), E = gensFo(F, false);
+    renderCursusAlchimie(F);
     $("#fo-ajouter").textContent = responsable() ? "+ Nouvelle formation" : "+ Demander une formation";
     $("#fo-grille").innerHTML = `<thead><tr><th>Employé</th>${ECOLES.map(e => `<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${E.map(n => `<tr><td class="nom"><b>${esc(n)}</b></td>${ECOLES.map(ec => {
         const de = F.filter(f => norm(f.employe) === norm(n) && f.ecole === ec), ob = de.filter(f => f.statut === "obtenue").sort((a, b) => NIVEAUX.indexOf(b.niveau) - NIVEAUX.indexOf(a.niveau))[0];
@@ -2168,16 +2210,31 @@
         ${act.length ? `<div class="actions">${act.join("")}</div>` : ""}</article>`; }).join("")
       : `<p class="vide">Aucune formation pour le moment.</p>`;
   }
-  $("#form-formation").ecole.innerHTML = ECOLES.map(e => `<option>${esc(e)}</option>`).join("");
-  $("#form-formation").niveau.innerHTML = NIVEAUX.map(n => `<option>${esc(n)}</option>`).join("");
+  $("#form-formation").ecole.innerHTML = `<option>${FO_ALCH}</option><optgroup label="Magie (Académie de Fortdhiver)">` + ECOLES.map(e => `<option>${esc(e)}</option>`).join("") + `</optgroup>`;
+  // Niveaux selon la formation ; pour l'alchimie, seul le cycle suivant du cursus peut être demandé
+  function majNiveauxFo() {
+    const f = $("#form-formation"), ec = f.ecole.value, qui = responsable() ? f.employe.value : session.nom;
+    if (ec !== FO_ALCH) { f.niveau.innerHTML = NIVEAUX.map(n => `<option>${esc(n)}</option>`).join(""); f.niveau.disabled = false; $("#fo-cycle-info").textContent = ""; return; }
+    const F = formations(), suiv = cycleSuivant(F, qui);
+    f.niveau.innerHTML = CYCLES_ALCH.map((c, i) => { const e = etatCycle(F, qui, c.niveau), st = e && e.statut;
+      const pourquoi = st === "obtenue" ? " — obtenu" : st === "payee" ? " — en cours" : st === "demandee" ? " — déjà demandé" : i !== suiv ? " — après le " + CYCLES_ALCH[i - 1].niveau.toLowerCase() : "";
+      return `<option value="${c.niveau}"${i === suiv ? " selected" : " disabled"}>${c.niveau} · ${nb(c.prix)} septims${pourquoi}</option>`; }).join("");
+    f.niveau.disabled = suiv == null;
+    $("#fo-cycle-info").textContent = suiv == null ? (CYCLES_ALCH.every(c => (etatCycle(F, qui, c.niveau) || {}).statut === "obtenue") ? qui + " a terminé le cursus d'alchimie." : "Un cycle est déjà demandé ou en cours pour " + qui + ".")
+      : "Les 3 cycles se suivent dans l'ordre (250, 500 puis 1000 septims).";
+  }
+  $("#form-formation").ecole.onchange = majNiveauxFo;
+  $("#form-formation").employe.onchange = majNiveauxFo;
   $("#fo-ajouter").onclick = () => {
     const f = $("#form-formation"); f.reset();
-    const E = responsable() ? employesFo() : [session.nom];
+    const E = responsable() ? [...employesFo(), ...equipeFo().filter(n => !employesFo().includes(n))] : [session.nom];
     f.employe.innerHTML = E.map(n => `<option>${esc(n)}</option>`).join(""); f.employe.disabled = !responsable();
+    majNiveauxFo();
     ouvrirF("#f-formation");
   };
   $("#form-formation").onsubmit = e => {
     e.preventDefault(); const f = e.target, emp = responsable() ? f.employe.value : session.nom;
+    if (f.ecole.value === FO_ALCH && cycleSuivant(formations(), emp) !== CYCLES_ALCH.findIndex(c => c.niveau === f.niveau.value)) { alert("Ce cycle ne peut pas être demandé : les cycles se suivent dans l'ordre."); return; }
     const id = "formation-" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
     fermerF();
     enregistrer("formations", { [id]: { employe: emp, ecole: f.ecole.value, niveau: f.niveau.value, note: f.note.value.trim(), statut: "demandee", demandePar: session.nom, cree: new Date().toISOString() } },
@@ -2192,7 +2249,9 @@
   document.addEventListener("click", e => {
     const p = e.target.closest("[data-fo-payer]");
     if (p && responsable()) { foPayer = p.dataset.foPayer; const fo = D.formations[foPayer]; $("#form-fo-payer").reset();
-      $("#f-fo-payer-titre").textContent = "Payer la formation : " + fo.employe + " — " + fo.ecole + " (" + fo.niveau + ")"; ouvrirF("#f-fo-payer"); return; }
+      $("#f-fo-payer-titre").textContent = "Payer la formation : " + fo.employe + " — " + fo.ecole + " (" + fo.niveau + ")";
+      if (fo.ecole === FO_ALCH && prixCycle(fo.niveau)) $("#form-fo-payer").cout.value = prixCycle(fo.niveau);
+      ouvrirF("#f-fo-payer"); return; }
     const st = e.target.closest("[data-fo-statut]");
     if (st && responsable()) { const s2 = st.dataset.foStatut;
       enregistrer("formations", { [st.dataset.fo]: { statut: s2, resultatPar: session.nom, resultatLe: new Date().toISOString() } }, "Formation " + STATUTS_FO[s2][0].toLowerCase()); return; }
