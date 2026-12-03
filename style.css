@@ -949,4 +949,20 @@ body.front-edit .sceau-ing { opacity: .45; }
 /* Version du serveur sous la connexion */
 .c-serveur { font-size: .8rem; margin: 12px 0 0; text-align: center; }
 .c-serveur:empty { display: none; }
-.c-serveur.alerte { color: var(--rouge-fonce); font-style: normal; }
+.c-serveur.c-alerte { color: var(--rouge-fonce); font-style: normal; display: block; padding: 8px 12px; border-left: 3px solid var(--rouge-fonce); background: rgba(255,250,236,.55); text-align: left; }
+
+/* Cursus d'alchimie (onglet Formations) */
+.cy-liste { display: grid; gap: 8px; margin-bottom: 18px; }
+.cy-ligne { display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--filet-fort); border-radius: 3px; background: rgba(255,250,236,.55); }
+.cy-qui { display: grid; gap: 3px; justify-items: start; }
+.cy-qui small { font-size: .8rem; }
+.cy-etapes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: none; }
+.cy { display: grid; gap: 1px; text-align: center; padding: 6px 4px; border: 1px solid var(--filet-fort); border-radius: 3px; font-size: .85rem; color: var(--sepia); background: rgba(255,255,255,.25); }
+.cy b { font: 400 .95rem var(--tete); color: var(--encre); }
+.cy small { font-size: .72rem; }
+.cy span { font-style: italic; }
+.cy-obtenue { background: rgba(70, 120, 60, .16); border-color: var(--ok); color: var(--ok); }
+.cy-payee { background: rgba(176, 122, 30, .15); border-color: #b07a1e; color: #7a5410; }
+.cy-demandee { border-style: dashed; border-color: var(--bas); color: var(--bas); }
+.cy-echouee, .cy-refusee { border-color: var(--rupture); color: var(--rupture); }
+@media (max-width: 640px) { .cy-ligne { grid-template-columns: 1fr; } }

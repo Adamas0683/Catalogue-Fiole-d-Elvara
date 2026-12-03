@@ -262,10 +262,13 @@
       <!-- Formations de magie (Académie de Fortdhiver) -->
       <div class="panneau" id="panneau-formations" hidden>
         <div class="panneau-tete">
-          <h2>Formations de magie</h2>
+          <h2>Formations</h2>
           <button class="btn btn-petit" id="fo-ajouter" type="button">+ Demander une formation</button>
         </div>
-        <p class="mute t-aide">Formations des écoles de magie de l'Académie de Fortdhiver. Un employé demande une formation ; Elvara, Edmond ou Amaury la paient (ou la refusent), puis notent si elle est obtenue.</p>
+        <p class="mute t-aide">Un employé demande une formation ; Elvara, Edmond ou Amaury la paient (ou la refusent), puis notent si elle est obtenue.</p>
+        <h3 class="en-h3">Cursus d'alchimie <small class="mute">— 3 cycles : 250, 500 puis 1000 septims</small></h3>
+        <div id="fo-alchimie" class="cy-liste"></div>
+        <h3 class="en-h3">Écoles de magie <small class="mute">— Académie de Fortdhiver</small></h3>
         <div class="table-wrap"><table class="registre fo-grille" id="fo-grille"></table></div>
         <h3 class="en-h3">Demandes et formations</h3>
         <div id="fo-liste"></div>
@@ -541,9 +544,10 @@
     <form class="form" id="form-formation">
       <label>Employé <select class="champ" name="employe" required></select></label>
       <div class="deux">
-        <label>École de magie <select class="champ" name="ecole" required></select></label>
-        <label>Niveau <select class="champ" name="niveau" required></select></label>
+        <label>Formation <select class="champ" name="ecole" required></select></label>
+        <label>Niveau / cycle <select class="champ" name="niveau" required></select></label>
       </div>
+      <p class="mute" id="fo-cycle-info"></p>
       <label>Note <small class="mute">(facultatif)</small> <textarea class="champ" name="note" placeholder="Pourquoi cette formation, quand…"></textarea></label>
       <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="submit">Envoyer la demande</button></div>
     </form>
