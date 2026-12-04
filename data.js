@@ -20,9 +20,11 @@ const BOUTIQUE = {
 };
 
 // Partage de chaque vente (en septims entiers, arrondis en dessous), selon la partie :
-//   Alchimie : vendeur 50 %, La Fiole 40 %, L'Eau Noire 10 % (Elvara : 0 %,
-//              elle est comptée comme un vendeur ; elle garde tous ses droits)
-//   Cuisine  : vendeur 50 %, Edmond 18 %, La Marmite 22 %, L'Eau Noire 10 %
+//   Alchimie : vendeur 40 % + formation 10 %, La Fiole 40 %, L'Eau Noire 10 %
+//              (Elvara : 0 %, elle est comptée comme un vendeur ; elle garde tous ses droits)
+//   Cuisine  : vendeur 40 % + formation 10 %, Edmond 18 %, La Marmite 22 %, L'Eau Noire 10 %
+//   Part « formation » : seulement pour les EMPLOYÉS ; elle remplit leur cagnotte de
+//   formation (onglet Formations). Elvara, Amaury et Edmond gardent 50 % quand ils vendent.
 //   Les septims d'arrondi vont à l'Eau Noire.
 // La trésorerie de la Fiole / de la Marmite paie les achats de sa partie.
 const PARTAGE = {
@@ -32,15 +34,22 @@ const PARTAGE = {
   forge: "L'Eau Noire",
 };
 const TAUX = {
-  alchimie: { vendeur: 50, responsable: 0, boutique: 40, forge: 10 },
-  cuisine: { vendeur: 50, responsable: 18, boutique: 22, forge: 10 },
+  alchimie: { vendeur: 40, formation: 10, responsable: 0, boutique: 40, forge: 10 },
+  cuisine: { vendeur: 40, formation: 10, responsable: 18, boutique: 22, forge: 10 },
+};
+// Ventes enregistrées AVANT le 4 décembre 2026 à 13 h 00 (heure de Paris) :
+// pas de part formation, le vendeur gardait 50 %.
+const BASCULE_FORMATION = "2026-12-04T13:00:00+01:00";
+const TAUX_SANS_FORMATION = {
+  alchimie: { vendeur: 50, formation: 0, responsable: 0, boutique: 40, forge: 10 },
+  cuisine: { vendeur: 50, formation: 0, responsable: 18, boutique: 22, forge: 10 },
 };
 // Date de bascule : les ventes enregistrées AVANT le 31 octobre 2026 à 10 h 00
 // (heure de Paris) gardent l'ancien partage ci-dessous.
 const BASCULE_TAUX = "2026-10-31T10:00:00+01:00";
 const TAUX_AVANT = {
-  alchimie: { vendeur: 50, responsable: 18, boutique: 18, forge: 14 },
-  cuisine: { vendeur: 50, responsable: 18, boutique: 18, forge: 14 },
+  alchimie: { vendeur: 50, formation: 0, responsable: 18, boutique: 18, forge: 14 },
+  cuisine: { vendeur: 50, formation: 0, responsable: 18, boutique: 18, forge: 14 },
 };
 
 // L'équipe : chaque personne a son onglet dans la trésorerie de sa partie
@@ -59,6 +68,9 @@ const EQUIPE = [
 // Anciens employés : plus de compte ni d'onglet dans la trésorerie ;
 // leurs ventes restent seulement dans l'historique.
 const ANCIENS = ["Belrand", "Askaal"];
+// Employés qui peuvent PROPOSER une offre d'achat (validée ensuite par Elvara, Amaury ou Edmond).
+// À garder identique à PROPOSEURS_OFFRE dans serveur.gs.
+const PROPOSEURS_OFFRE = ["Aldéric"];
 
 // Châtelleries de Bordeciel (utilisées pour la carte et les accords)
 const CHATELLERIES = ["Haafingar", "Hjaalmarche", "la Crevasse", "Blancherive", "Épervine", "le Clos", "Fortdhiver", "Estemarche", "la Brèche"];

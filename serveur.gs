@@ -29,7 +29,7 @@
 // encore par « change-moi » est refusé.
 // Version de ce fichier : affichée sous le formulaire de connexion du site,
 // pour vérifier que la « Nouvelle version » a bien été publiée.
-const VERSION_SERVEUR = "2026-12-01";
+const VERSION_SERVEUR = "2026-12-04";
 const MDP_GERANTE = "change-moi-gerante";      // Elvara (alchimie)
 const MDP_AMAURY = "change-moi-amaury";        // Amaury (mêmes droits qu'Elvara)
 const MDP_CUISINIER = "change-moi-cuisinier";  // Edmond (cuisine)
@@ -86,6 +86,10 @@ function refusEauNoire(role, nom, ch) {
 // Livre des comptes (loyer, citoyenneté des employés, sommes dues à l'Eau Noire) :
 // collection « comptes », visible et modifiable UNIQUEMENT par ces comptes.
 const COMPTES_LIVRE = ["Elvara", "Edmond", "Amaury"];
+// Offres d'achat : ces employés peuvent PROPOSER une offre (statut « proposee ») ;
+// Elvara, Amaury ou Edmond la valident (elle devient « ouverte ») ou la refusent.
+const PROPOSEURS_OFFRE = ["Aldéric"];
+const proposeurOffre = nom => PROPOSEURS_OFFRE.some(n => normId(n) === normId(nom));
 const accesLivre = nom => COMPTES_LIVRE.some(n => normId(n) === normId(nom));
 // Formations de magie : un employé demande une formation pour lui-même (et peut annuler sa demande) ;
 // la gérance paie, refuse, note le résultat.
@@ -340,10 +344,12 @@ function traiter(e) {
   //   lacher  : celui qui l'a prise (ou le responsable) la remet « ouverte »
   //   valider : le responsable, une fois l'achat fait en jeu -> « validee » ;
   //             l'achat est inscrit dans la trésorerie et ajouté au stock
-  if (["offrir", "prendre", "lacher", "valider"].indexOf(d.action) >= 0) {
+  //   approuver : une proposition d'Aldéric est validée par la gérance -> « ouverte »
+  //   annuler   : une proposition est refusée (gérance) ou retirée (son auteur) -> supprimée
+  if (["offrir", "prendre", "lacher", "valider", "approuver", "annuler"].indexOf(d.action) >= 0) {
     if (d.action === "offrir") {
       const dmn = d.domaine === "cuisine" ? "cuisine" : "alchimie";
-      if (!gere(role)) return json({ erreur: "Seuls Elvara, Amaury et Edmond peuvent créer une offre d'achat." });
+      if (!gere(role) && !proposeurOffre(d.nom)) return json({ erreur: "Seuls Elvara, Amaury et Edmond peuvent créer une offre d'achat." });
       const catalogue = lireTout(), lignes = Array.isArray(d.lignes) ? d.lignes.slice(0, 40) : [], propres = [];
       for (let i = 0; i < lignes.length; i++) {
         const l = lignes[i], type = ["potion", "nourriture", "ingredient"].indexOf(l.type) >= 0 ? l.type : null, art = String(l.article || "").slice(0, 80);
@@ -358,7 +364,7 @@ function traiter(e) {
       }
       if (!propres.length) return json({ erreur: "Ajoutez au moins un article à l'offre." });
       const o = { domaine: dmn, lignes: propres, fournisseur: String(d.tiers || "").slice(0, 80), note: String(d.note || "").slice(0, 500),
-        reserve: d.reserve === "edmond" ? "edmond" : "eau-noire", statut: "ouverte", creePar: d.nom, cree: new Date().toISOString() };
+        reserve: d.reserve === "edmond" ? "edmond" : "eau-noire", statut: gere(role) ? "ouverte" : "proposee", creePar: d.nom, cree: new Date().toISOString() };
       return avecVerrou(() => ecrire("offres", { ["offre-" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)]: o }, d.nom, role), role, d.nom);
     }
     const oid = String(d.offre || "");
@@ -367,7 +373,15 @@ function traiter(e) {
     try {
       const tout = lireTout(), o = tout.offres[oid];
       if (!o) return json({ erreur: "Cette offre n'existe plus." });
-      if (d.action === "prendre") {
+      if (d.action === "approuver") {
+        if (!gere(role)) return json({ erreur: "Seuls Elvara, Amaury et Edmond valident une proposition d'offre." });
+        if (o.statut !== "proposee") return json({ erreur: "Cette offre n'est pas une proposition en attente." });
+        ecrire("offres", { [oid]: { statut: "ouverte", approuvePar: d.nom, approuveLe: new Date().toISOString() } }, d.nom, role);
+      } else if (d.action === "annuler") {
+        if (o.statut !== "proposee") return json({ erreur: "Seule une proposition en attente peut être retirée." });
+        if (!gere(role) && normId(o.creePar) !== normId(d.nom)) return json({ erreur: "Seul son auteur ou la gérance peut retirer cette proposition." });
+        ecrire("offres", { [oid]: null }, d.nom, role);
+      } else if (d.action === "prendre") {
         if (o.statut !== "ouverte") return json({ erreur: "Cette offre a déjà été prise par " + (o.preneur || "quelqu'un") + "." });
         ecrire("offres", { [oid]: { statut: "en-cours", preneur: d.nom, prisLe: new Date().toISOString() } }, d.nom, role);
       } else if (d.action === "lacher") {
