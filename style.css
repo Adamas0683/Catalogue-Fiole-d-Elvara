@@ -966,3 +966,20 @@ body.front-edit .sceau-ing { opacity: .45; }
 .cy-demandee { border-style: dashed; border-color: var(--bas); color: var(--bas); }
 .cy-echouee, .cy-refusee { border-color: var(--rupture); color: var(--rupture); }
 @media (max-width: 640px) { .cy-ligne { grid-template-columns: 1fr; } }
+
+/* Part formation (10 % des ventes des employés) et cagnottes */
+:root { --c-formation: #6b4a8f; }
+.part.formation { --c: var(--c-formation); }
+.jour .registre .p-formation { color: var(--c-formation); }
+.lis-formation { --lis: var(--c-formation); }
+.cg-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.cg-ligne { display: grid; gap: 5px; padding: 10px 14px; border: 1px solid var(--filet-fort); border-left: 4px solid var(--c-formation); border-radius: 3px; background: rgba(255,250,236,.55); }
+.cg-ligne.atteint { border-left-color: var(--ok); }
+.cg-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cg-tete span { color: var(--sepia); font-size: .9rem; }
+.cg-tete span b { color: var(--c-formation); font-size: 1.05rem; }
+.cg-jauge { height: 10px; border: 1px solid var(--filet-fort); border-radius: 2px; background: rgba(255,255,255,.4); overflow: hidden; }
+.cg-jauge i { display: block; height: 100%; background: var(--c-formation); transition: width .3s; }
+.cg-ligne.atteint .cg-jauge i { background: var(--ok); }
+.cg-ligne small { font-size: .78rem; }
+.statut.proposee { background: rgba(107, 74, 143, .12); color: var(--c-formation); border-color: var(--c-formation); }

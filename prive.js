@@ -27,7 +27,7 @@
 
   // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
   // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
-  const VERSION_ATTENDUE = "2026-12-01";
+  const VERSION_ATTENDUE = "2026-12-04";
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
@@ -146,14 +146,20 @@
       (db.donnees.accords || (db.donnees.accords = {}))["accord-" + Date.now().toString(36)] = o;
       db.maj = new Date().toISOString(); db.par = c.nom; local.set("demo", db);
     }
-    if (["offrir", "prendre", "lacher", "valider"].includes(c.action)) {
+    if (["offrir", "prendre", "lacher", "valider", "approuver", "annuler"].includes(c.action)) {
       const of = db.donnees.offres || (db.donnees.offres = {});
       if (c.action === "offrir") {
-        if (!responsable()) throw new Error("Seul le responsable de cette partie peut créer une offre d'achat.");
-        of["offre-" + Date.now().toString(36)] = { domaine: c.domaine, lignes: c.lignes, fournisseur: c.tiers || "", note: c.note || "", reserve: c.reserve, statut: "ouverte", creePar: c.nom, cree: new Date().toISOString() };
+        if (!responsable() && !proposeurOffre()) throw new Error("Seul le responsable de cette partie peut créer une offre d'achat.");
+        of["offre-" + Date.now().toString(36)] = { domaine: c.domaine, lignes: c.lignes, fournisseur: c.tiers || "", note: c.note || "", reserve: c.reserve, statut: responsable() ? "ouverte" : "proposee", creePar: c.nom, cree: new Date().toISOString() };
       } else {
         const o = of[c.offre]; if (!o) throw new Error("Cette offre n'existe plus.");
-        if (c.action === "prendre") {
+        if (c.action === "approuver") {
+          if (!responsable() || o.statut !== "proposee") throw new Error("Seuls Elvara, Amaury et Edmond valident une proposition.");
+          Object.assign(o, { statut: "ouverte", approuvePar: c.nom, approuveLe: new Date().toISOString() });
+        } else if (c.action === "annuler") {
+          if (o.statut !== "proposee" || !(responsable() || norm(o.creePar || "") === norm(c.nom))) throw new Error("Seule une proposition peut être retirée.");
+          delete of[c.offre];
+        } else if (c.action === "prendre") {
           if (o.statut !== "ouverte") throw new Error("Cette offre a déjà été prise par " + (o.preneur || "quelqu'un") + ".");
           Object.assign(o, { statut: "en-cours", preneur: c.nom, prisLe: new Date().toISOString() });
         } else if (c.action === "lacher") {
@@ -517,7 +523,7 @@
     $("#p-notes").hidden = !nn; $("#p-notes").textContent = nn;
     if (onglet.startsWith("tresor-")) renderTresor();
     // Pastille : achats à valider dans ma partie + offres ouvertes que je peux accepter
-    const no = offres().filter(o => responsable() ? o.statut === "en-cours" : o.statut === "ouverte").length;
+    const no = offres().filter(o => responsable() ? o.statut === "en-cours" || o.statut === "proposee" : o.statut === "ouverte").length;
     $("#p-offres").hidden = !no; $("#p-offres").textContent = no;
     $("#k-ajouter").hidden = !editeurCarte();
     $("#k-front-edit").hidden = !editeurCarte();
@@ -540,6 +546,7 @@
     }));
     offres().forEach(o => {
       const titre = (o.lignes || []).map(l => nomArticle(l) + " ×" + l.qte).join(", ");
+      if (o.statut === "proposee" && responsable()) out.push({ cat: o.domaine, type: "accord", ico: "🛒", titre: "Offre d'achat proposée par " + (o.creePar || "l'équipe"), detail: titre + " · " + nb(totalOffre(o)) + " " + M + " — à valider", aller: "tresor-" + o.domaine, qui: "offres" });
       if (o.statut === "en-cours" && responsable()) out.push({ cat: o.domaine, type: "accord", ico: "🛒", titre: "Achat à valider — pris par " + o.preneur, detail: titre, aller: "tresor-" + o.domaine, qui: "offres" });
       if (o.statut === "ouverte" && !responsable()) out.push({ cat: o.domaine, type: "accord", ico: "🛒", titre: "Offre d'achat ouverte", detail: titre + " · " + nb(totalOffre(o)) + " " + M, aller: "tresor-" + o.domaine, qui: "offres" });
     });
@@ -1287,16 +1294,26 @@
   const BASCULE = new Date(BASCULE_TAUX).getTime();
   const quandVente = v => { const t = Date.parse(v.cree || ""); return isNaN(t) ? Date.parse((v.date || "") + "T12:00:00") : t; };
   const ancienTaux = v => !!v && quandVente(v) < BASCULE;
-  const tauxDe = (d, v) => (ancienTaux(v) ? TAUX_AVANT : TAUX)[d === "cuisine" ? "cuisine" : "alchimie"];
+  const BASCULE_FO = new Date(BASCULE_FORMATION).getTime();
+  // Part formation : seulement pour les ventes des employés ; les autres gardent vendeur + formation
+  const avecFormation = v => !!v && roleDe(v.vendeur) === "employe";
+  const tauxDe = (d, v) => { const k = d === "cuisine" ? "cuisine" : "alchimie";
+    const t = Object.assign({ formation: 0 }, (ancienTaux(v) ? TAUX_AVANT : v && quandVente(v) < BASCULE_FO ? TAUX_SANS_FORMATION : TAUX)[k]);
+    if (t.formation && v && !avecFormation(v)) { t.vendeur += t.formation; t.formation = 0; }
+    return t; };
   function parts(total, d, vente) {
-    const t = tauxDe(d, vente), c = cts(total), v = sept(c, t.vendeur), g = sept(c, t.responsable), b = sept(c, t.boutique);
-    return { total: c / 100, vendeur: v / 100, gerante: g / 100, boutique: b / 100, forge: (c - v - g - b) / 100 };
+    const t = tauxDe(d, vente), c = cts(total), v = sept(c, t.vendeur), f = sept(c, t.formation), g = sept(c, t.responsable), b = sept(c, t.boutique);
+    return { total: c / 100, vendeur: v / 100, formation: f / 100, gerante: g / 100, boutique: b / 100, forge: (c - v - f - g - b) / 100 };
   }
+  // Cagnotte de formation d'une personne : 10 % de ses ventes (toutes parties) moins ce qui a servi à payer ses formations
+  const gagneFormation = nom => Math.round(ventes().filter(v => dans(v.vendeur, nom)).reduce((t, v) => t + parts(totalVente(v), domaineMouv(v), v).formation, 0) * 100) / 100;
+  const utiliseFormation = nom => Object.values(D.formations || {}).filter(f => norm(f.employe) === norm(nom) && f.payeLe).reduce((t, f) => t + (+f.cagnotte || 0), 0);
+  const cagnotteDe = nom => Math.round((gagneFormation(nom) - utiliseFormation(nom)) * 100) / 100;
   const LIB = d => PARTAGE[d === "cuisine" ? "cuisine" : "alchimie"];
   const totalVente = v => (v.qte || 0) * (v.prix || 0);
   const cumul = a => a.reduce((s, v) => { const p = parts(totalVente(v), domaineMouv(v), v);
-    s.total += p.total; s.vendeur += p.vendeur; s.gerante += p.gerante; s.boutique += p.boutique; s.forge += p.forge; s.n += (v.qte || 0); return s; },
-    { total: 0, vendeur: 0, gerante: 0, boutique: 0, forge: 0, n: 0 });
+    s.total += p.total; s.vendeur += p.vendeur; s.formation += p.formation; s.gerante += p.gerante; s.boutique += p.boutique; s.forge += p.forge; s.n += (v.qte || 0); return s; },
+    { total: 0, vendeur: 0, formation: 0, gerante: 0, boutique: 0, forge: 0, n: 0 });
   // Trésorerie d'une partie : sa part (18 %) de toutes ses ventes, moins tous ses achats
   const tresorDe = d => Math.round((cumul(ventes().filter(v => domaineMouv(v) === d)).boutique - somme(achats().filter(a => domaineMouv(a) === d))) * 100) / 100;
   const lundi = j => { const d = new Date(j + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -1307,6 +1324,7 @@
   const partsHTML = (c, titre) => `<div class="parts">
       <div class="part total"><span>${titre}</span><strong>${nb(c.total)} ${M}</strong></div>
       <div class="part vendeur"><span>${esc(PARTAGE.vendeur)}s · ${TX(tresorDom).vendeur} %</span><strong>${nb(c.vendeur)}</strong></div>
+      ${c.formation > 0 ? `<div class="part formation"><span>Formations · ${TX(tresorDom).formation} %</span><strong>${nb(c.formation)}</strong></div>` : ""}
       ${TX(tresorDom).responsable || c.gerante > 0 ? `<div class="part gerante"><span>${esc(LIB(tresorDom).responsable)} · ${TX(tresorDom).responsable ? TX(tresorDom).responsable + " %" : "ancien taux"}</span><strong>${nb(c.gerante)}</strong></div>` : ""}
       <div class="part boutique"><span>${esc(LIB(tresorDom).boutique)} · ${TX(tresorDom).boutique} %</span><strong>${nb(c.boutique)}</strong></div>
       <div class="part forge"><span>${esc(PARTAGE.forge)} · ${TX(tresorDom).forge} %</span><strong>${nb(c.forge)}</strong></div>
@@ -1324,10 +1342,11 @@
   const estMoi = qui => !!session && norm(qui) === norm(session.nom);
   const peutSupprimer = () => responsable();
   const peutOffrir = () => responsable();   // offres d'achat : Elvara / Amaury (alchimie), Edmond (cuisine)
+  const proposeurOffre = nomIn(typeof PROPOSEURS_OFFRE !== "undefined" ? PROPOSEURS_OFFRE : []);   // Aldéric : propose, la gérance valide
   const nomLigne = m => `${esc(nomArticle(m))}${enArticle(m) ? ` <span class="en">${esc(enArticle(m))}</span>` : ""}`;
   const offres = () => Object.keys(D.offres || {}).map(id => Object.assign({ id }, D.offres[id]));
   const totalOffre = o => Math.round((o.lignes || []).reduce((s, l) => s + (l.qte || 0) * (l.prix || 0), 0) * 100) / 100;
-  const STATUT_OFFRE = { ouverte: "Ouverte", "en-cours": "En cours", validee: "Validée" };
+  const STATUT_OFFRE = { proposee: "Proposée", ouverte: "Ouverte", "en-cours": "En cours", validee: "Validée" };
   const ROLE_LIB = { gerante: "Alchimie", cuisinier: "Cuisine", employe: "Employé" };
   // Personnes d'une trésorerie : l'équipe de cette partie, plus toute personne ayant déjà vendu
   // (sauf les anciens employés : leurs ventes restent seulement dans l'historique)
@@ -1354,19 +1373,20 @@
     const auj = aujourdhui(), sem = lundi(auj), moisCourant = auj.slice(0, 7);
     const lisD = d === "cuisine" ? "lis-marmite" : "lis-fiole";
     const tresorBoutique = tresorDe(d), nomTresor = "Trésorerie " + (d === "cuisine" ? "de la Marmite" : "de la Fiole");
-    const nOuv = O.filter(o => o.statut === "ouverte").length, nCours = O.filter(o => o.statut === "en-cours").length;
+    const nOuv = O.filter(o => o.statut === "ouverte").length, nCours = O.filter(o => o.statut === "en-cours").length, nProp = O.filter(o => o.statut === "proposee").length;
     // Rangée de sélection (toujours visible une fois un onglet choisi)
     const puce = n => n ? ` <span class="pastille">${n}</span>` : "";
     $("#t-qui").innerHTML = `<button type="button" class="retour" data-qui="" title="Revenir à la sélection">☰ Sélection</button>`
       + `<button type="button" class="special" data-qui="ensemble" aria-selected="${qui === "ensemble"}">Vue d'ensemble</button>`
-      + `<button type="button" class="special" data-qui="offres" aria-selected="${qui === "offres"}">Offres d'achat${puce(peutOffrir(d) ? nCours : nOuv)}</button>`
+      + `<button type="button" class="special" data-qui="offres" aria-selected="${qui === "offres"}">Offres d'achat${puce(peutOffrir(d) ? nCours + nProp : nOuv)}</button>`
       + gens.map(n => `<button type="button" data-qui="${esc(n)}" aria-selected="${qui === n}">${esc(n)}${estMoi(n) ? " ✎" : ""}</button>`).join("");
     $("#t-qui").hidden = !qui; $("#t-choix").hidden = !!qui; $("#t-contenu").hidden = !qui;
     $("#t-mois").hidden = $("#t-recherche").hidden = !qui;
     const moi = qui && qui !== "ensemble" && qui !== "offres" && estMoi(qui) && peutVendre(d);
     $("#t-vente").hidden = $("#t-ajout").hidden = $("#t-retrait").hidden = !moi;
     $("#t-vente-pack").hidden = !moi || !packs().length;
-    $("#t-offre").hidden = !(qui === "offres" && peutOffrir(d));
+    $("#t-offre").hidden = !(qui === "offres" && (peutOffrir(d) || proposeurOffre()));
+    $("#t-offre").textContent = peutOffrir(d) ? "+ Offre d'achat" : "+ Proposer une offre";
 
     if (!qui) {
       // Écran de sélection
@@ -1374,7 +1394,7 @@
       $("#t-choix").innerHTML = `<p class="mute t-aide">Choisissez un onglet. Tout le monde peut consulter les ventes de chacun, mais seule la personne elle-même peut enregistrer des ventes dans son onglet.</p>
         <div class="t-cartes">
         <button type="button" class="t-carte cadre special lis ${lisD}" data-qui="ensemble"><b>Vue d'ensemble</b><span>${nb(cumul(vm).total)} ${M} de ventes — ${fmtMois(moisCourant)}</span><span class="${tresorBoutique < 0 ? "rouge" : ""}">${nomTresor} : ${nb(tresorBoutique)} ${M}</span></button>
-        <button type="button" class="t-carte cadre special" data-qui="offres"><b>Offres d'achat</b><span>${nOuv} ouverte${nOuv > 1 ? "s" : ""} · ${nCours} en cours</span><span>${peutOffrir(d) ? "Créer et valider les achats" : "Accepter une offre pour faire l'achat"}</span></button>
+        <button type="button" class="t-carte cadre special" data-qui="offres"><b>Offres d'achat</b><span>${nProp ? nProp + " proposée" + (nProp > 1 ? "s" : "") + " · " : ""}${nOuv} ouverte${nOuv > 1 ? "s" : ""} · ${nCours} en cours</span><span>${peutOffrir(d) ? "Créer et valider les achats" : "Accepter une offre pour faire l'achat"}</span></button>
         ${gens.map(n => { const c = cumul(vm.filter(v => dans(v.vendeur, n))); return `<button type="button" class="t-carte cadre lis lis-vendeur${estMoi(n) ? " moi" : ""}" data-qui="${esc(n)}"><b>${esc(n)}</b>${estMoi(n) ? `<em class="vous">Votre onglet</em>` : ""}<span>${esc(ROLE_LIB[roleDe(n)] || "")}</span><span>${nb(c.total)} ${M} vendus ce mois · garde ${nb(c.vendeur)}</span></button>`; }).join("")}
         </div>`;
       return;
@@ -1386,7 +1406,7 @@
     const m = sel.value, mots = norm($("#t-recherche").value).split(/\s+/).filter(Boolean);
     const garde = x => (!m || (x.date || "").startsWith(m)) && mots.every(w => norm(nomArticle(x) + " " + enArticle(x) + " " + (x.client || "") + " " + (x.vendeur || "") + " " + (x.fournisseur || "") + " " + (x.acheteur || "") + " " + (x.motif || "") + " " + (x.par || "")).includes(w));
     const mc = m || moisCourant;
-    const vues = qui === "offres" ? [["ouverte", "Ouvertes", nOuv], ["en-cours", "En cours", nCours], ["validee", "Validées", 0]]
+    const vues = qui === "offres" ? [...(nProp || proposeurOffre() || vueOffre === "proposee" ? [["proposee", "Proposées", nProp]] : []), ["ouverte", "Ouvertes", nOuv], ["en-cours", "En cours", nCours], ["validee", "Validées", 0]]
       : qui === "ensemble" ? [["ventes", "Ventes"], ["achats", "Achats"], ["ajouts", "Ajouts"], ["retraits", "Retraits"]]
       : [["ventes", "Ventes"], ["ajouts", "Ajouts"], ["retraits", "Retraits"]];
     if (qui !== "offres" && !vues.some(v => v[0] === tresorVue)) tresorVue = "ventes";
@@ -1429,7 +1449,8 @@
       <div class="bloc cadre"><strong>${nb(cumul(Vp.filter(v => v.date === auj)).total)}</strong><span>${M} vendus aujourd'hui</span></div>
       <div class="bloc cadre"><strong>${nb(cumul(Vp.filter(v => v.date && lundi(v.date) === sem)).total)}</strong><span>${M} vendus cette semaine</span></div>
       <div class="bloc cadre"><strong>${nb(cm.total)}</strong><span>${M} vendus — ${fmtMois(mc)}</span></div>
-      <div class="bloc cadre lis lis-vendeur"><strong>${nb(cm.vendeur)}</strong><span>${M} gardés (${TX(d).vendeur} %) — ${fmtMois(mc)}</span></div>`;
+      <div class="bloc cadre lis lis-vendeur"><strong>${nb(cm.vendeur)}</strong><span>${M} gardés (${roleDe(qui) === "employe" ? TX(d).vendeur : TX(d).vendeur + (TX(d).formation || 0)} %) — ${fmtMois(mc)}</span></div>`
+      + (roleDe(qui) === "employe" ? `<div class="bloc cadre lis lis-formation" data-aller="formations" style="cursor:pointer" title="10 % de ses ventes vont dans sa cagnotte de formation"><strong>${nb(cagnotteDe(qui))}</strong><span>${M} dans sa cagnotte de formation</span></div>` : "");
     if (tresorVue === "ventes") $("#t-liste").innerHTML = listeVentes(Vp.filter(garde), Vp.length, sup);
     else { const sens = tresorVue === "ajouts" ? "ajout" : "retrait", Mv = mouvements(sens).filter(x => domaineMouv(x) === d && dans(x.par, qui)); $("#t-liste").innerHTML = listeMouvements(Mv.filter(garde), Mv.length, sup, sens); }
   }
@@ -1443,20 +1464,22 @@
 
   // Offres d'achat : cartes avec leurs lignes et leurs actions
   function listeOffres(l, d) {
-    if (!l.length) return `<p class="vide">${{ ouverte: "Aucune offre ouverte.", "en-cours": "Aucune offre en cours.", validee: "Aucune offre validée." }[vueOffre]}${vueOffre === "ouverte" && peutOffrir(d) ? " Créez-en une avec « + Offre d'achat »." : ""}</p>`;
+    if (!l.length) return `<p class="vide">${{ proposee: "Aucune offre proposée.", ouverte: "Aucune offre ouverte.", "en-cours": "Aucune offre en cours.", validee: "Aucune offre validée." }[vueOffre]}${vueOffre === "ouverte" && peutOffrir(d) ? " Créez-en une avec « + Offre d'achat »." : vueOffre === "proposee" && proposeurOffre() ? " Proposez-en une avec « + Proposer une offre » : Elvara, Amaury ou Edmond la valideront." : ""}</p>`;
     const quand = x => x ? new Date(x).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
     return `<div class="offres">${l.sort((a, b) => (b.cree || "").localeCompare(a.cree || "")).map(o => {
       const resp = peutOffrir(d), lui = o.preneur && estMoi(o.preneur);
-      const act = [];
+      const act = [], sienne = o.statut === "proposee" && estMoi(o.creePar || "");
+      if (o.statut === "proposee" && resp) act.push(`<button class="btn btn-petit" type="button" data-offre-act="approuver" data-id="${o.id}">Valider et ouvrir l'offre</button>`, `<button class="btn-sobre btn-petit" type="button" data-offre-act="annuler" data-id="${o.id}">Refuser</button>`);
+      if (sienne && !resp) act.push(`<button class="btn-sobre btn-petit" type="button" data-offre-act="annuler" data-id="${o.id}">Retirer ma proposition</button>`);
       if (o.statut === "ouverte" && session) act.push(`<button class="btn btn-petit" type="button" data-offre-act="prendre" data-id="${o.id}">Accepter l'offre</button>`);
       if (o.statut === "en-cours" && resp) act.push(`<button class="btn btn-petit" type="button" data-offre-act="valider" data-id="${o.id}">Valider l'achat</button>`);
       if (o.statut === "en-cours" && (resp || lui)) act.push(`<button class="btn-sobre btn-petit" type="button" data-offre-act="lacher" data-id="${o.id}">${lui ? "Abandonner" : "Remettre ouverte"}</button>`);
-      if (resp) act.push(`<button class="btn-sobre btn-petit" type="button" data-offre-del="${o.id}">Supprimer</button>`);
+      if (resp && o.statut !== "proposee") act.push(`<button class="btn-sobre btn-petit" type="button" data-offre-del="${o.id}">Supprimer</button>`);
       return `<article class="offre cadre ${o.statut}">
         <div class="offre-tete"><span class="statut ${o.statut}">${STATUT_OFFRE[o.statut] || o.statut}</span><b>${nb(totalOffre(o))} ${M}</b></div>
         <table class="offre-lignes">${(o.lignes || []).map(x => `<tr><td class="ic">${icone(x)}</td><td>${nomLigne(x)}</td><td class="num">×${nb(x.qte)}</td><td class="num">${nb(x.prix)}</td><td class="num"><b>${nb(totalAchat(x))}</b></td></tr>`).join("")}</table>
         ${o.fournisseur || o.note ? `<p class="offre-info">${o.fournisseur ? `<span>Fournisseur : <b>${esc(o.fournisseur)}</b></span>` : ""}${o.note ? `<span>${esc(o.note)}</span>` : ""}</p>` : ""}
-        <p class="offre-suivi">Créée par ${esc(o.creePar || "—")} le ${quand(o.cree)}${o.preneur ? ` · <b>prise par ${esc(o.preneur)}</b> le ${quand(o.prisLe)}` : ""}${o.validePar ? ` · validée par ${esc(o.validePar)} le ${quand(o.valideLe)}` : ""}</p>
+        <p class="offre-suivi">${o.statut === "proposee" || o.approuvePar ? "Proposée" : "Créée"} par ${esc(o.creePar || "—")} le ${quand(o.cree)}${o.approuvePar ? ` · ouverte par ${esc(o.approuvePar)} le ${quand(o.approuveLe)}` : ""}${o.preneur ? ` · <b>prise par ${esc(o.preneur)}</b> le ${quand(o.prisLe)}` : ""}${o.validePar ? ` · validée par ${esc(o.validePar)} le ${quand(o.valideLe)}` : ""}</p>
         ${act.length ? `<div class="actions">${act.join("")}</div>` : ""}
       </article>`; }).join("")}</div>`;
   }
@@ -1467,13 +1490,15 @@
     const act = b.dataset.offreAct, id = b.dataset.id;
     if (act === "valider" && !confirm("Valider cet achat ? Il sera inscrit dans la trésorerie et les quantités ajoutées au stock.")) return;
     if (act === "lacher" && !confirm("Remettre cette offre à disposition de l'équipe ?")) return;
+    if (act === "annuler" && !confirm(peutOffrir() ? "Refuser cette proposition d'offre ? Elle sera supprimée." : "Retirer votre proposition d'offre ?")) return;
+    if (act === "approuver" && !confirm("Valider cette proposition ? L'offre sera ouverte : toute l'équipe pourra l'accepter.")) return;
     enCours++; renderSync(); b.disabled = true;
     try {
       const r = await appel({ action: act, mdp: session.mdp, nom: session.nom, offre: id, date: aujourdhui() });
       enCours--; if (!enCours) accepter(r);
-      if (act === "prendre") vueOffre = "en-cours"; if (act === "valider") vueOffre = "validee"; if (act === "lacher") vueOffre = "ouverte";
+      if (act === "prendre") vueOffre = "en-cours"; if (act === "valider") vueOffre = "validee"; if (act === "lacher" || act === "approuver") vueOffre = "ouverte";
       renderTout();
-      toast({ prendre: "Offre acceptée : elle est à vous, faites l'achat en jeu", lacher: "Offre remise à disposition", valider: "Achat validé : inscrit et ajouté au stock" }[act]);
+      toast({ prendre: "Offre acceptée : elle est à vous, faites l'achat en jeu", lacher: "Offre remise à disposition", valider: "Achat validé : inscrit et ajouté au stock", approuver: "Proposition validée : l'offre est ouverte", annuler: "Proposition supprimée" }[act]);
     } catch (err) { enCours--; toast(err.message || "Échec", true); charger(true); }
   });
 
@@ -1497,25 +1522,25 @@
     if (!l.length) return `<p class="vide">${n ? "Aucune vente pour cette sélection." : "Aucune vente enregistrée pour le moment."}</p>`;
     return parSemaines(l, (j, lj) => { const cj = cumul(lj);
       // Elvara (alchimie, 0 %) : pas de colonne, sauf pour les ventes d'avant la bascule
-      const avecR = !!TX(tresorDom).responsable || cj.gerante > 0, nc = 8 + (avecR ? 1 : 0) + (sup ? 1 : 0);
-      // Journée avec des ventes d'avant la bascule : on rappelle l'ancien taux sous le nouveau
-      const avant = lj.some(ancienTaux), TA = TAUX_AVANT[tresorDom === "cuisine" ? "cuisine" : "alchimie"];
-      const pc = k => `${TX(tresorDom)[k]} %` + (avant && TA[k] !== TX(tresorDom)[k] ? `<br>avant ${TA[k]} %` : "");
-      const pcR = TX(tresorDom).responsable ? pc("responsable") : "avant " + TA.responsable + " %";
+      const avecR = !!TX(tresorDom).responsable || cj.gerante > 0, avecF = cj.formation > 0, nc = 8 + (avecR ? 1 : 0) + (avecF ? 1 : 0) + (sup ? 1 : 0);
+      // Taux de la colonne : le taux actuel, et les autres taux appliqués ce jour-là (ventes d'avant une bascule, vendeurs non employés)
+      const pc = k => { const cur = TX(tresorDom)[k] || 0, autres = [...new Set(lj.map(v => tauxDe(tresorDom, v)[k] || 0))].filter(x => x !== cur);
+        return `${cur} %` + (autres.length ? `<br>ou ${autres.join(" / ")} %` : ""); };
+      const pcR = TX(tresorDom).responsable ? pc("responsable") : "avant " + TAUX_AVANT[tresorDom === "cuisine" ? "cuisine" : "alchimie"].responsable + " %";
       return `<div class="jour">
       <div class="jour-tete"><h4>${esc(fmtJour(j))}</h4><span class="jour-total">Total du jour : <b>${nb(cj.total)} ${M}</b> · ${esc(LIB(tresorDom).boutique)} ${nb(cj.boutique)}</span></div>
       <div class="table-wrap"><table class="registre ventes${avecR ? "" : " sans-resp"}">
-        <thead><tr><th class="ic"></th><th>Article</th><th class="num">Qté</th><th class="num">Prix u.</th><th class="num">Total</th><th class="num p-vendeur">${esc(PARTAGE.vendeur)}<small>${pc("vendeur")}</small></th>${avecR ? `<th class="num p-gerante">${esc(LIB(tresorDom).responsable)}<small>${pcR}</small></th>` : ""}<th class="num p-boutique">${esc(LIB(tresorDom).boutique)}<small>${pc("boutique")}</small></th><th class="num p-forge">${esc(PARTAGE.forge)}<small>${pc("forge")}</small></th>${sup ? "<th></th>" : ""}</tr></thead>
+        <thead><tr><th class="ic"></th><th>Article</th><th class="num">Qté</th><th class="num">Prix u.</th><th class="num">Total</th><th class="num p-vendeur">${esc(PARTAGE.vendeur)}<small>${pc("vendeur")}</small></th>${avecF ? `<th class="num p-formation">Formation<small>${pc("formation")}</small></th>` : ""}${avecR ? `<th class="num p-gerante">${esc(LIB(tresorDom).responsable)}<small>${pcR}</small></th>` : ""}<th class="num p-boutique">${esc(LIB(tresorDom).boutique)}<small>${pc("boutique")}</small></th><th class="num p-forge">${esc(PARTAGE.forge)}<small>${pc("forge")}</small></th>${sup ? "<th></th>" : ""}</tr></thead>
         ${parPersonne(lj, "vendeur").map(([nom, lp]) => { const cp = cumul(lp); return `<tbody class="groupe">
-          <tr class="sous-tete"><td colspan="${nc}"><span class="qui">${esc(nom)}</span> · ${lp.length} vente${lp.length > 1 ? "s" : ""} · ${nb(cp.total)} ${M} · garde <b>${nb(cp.vendeur)} ${M}</b></td></tr>
+          <tr class="sous-tete"><td colspan="${nc}"><span class="qui">${esc(nom)}</span> · ${lp.length} vente${lp.length > 1 ? "s" : ""} · ${nb(cp.total)} ${M} · garde <b>${nb(cp.vendeur)} ${M}</b>${cp.formation ? ` · formation <b>${nb(cp.formation)} ${M}</b>` : ""}</td></tr>
           ${lp.map(v => { const p = parts(totalVente(v), domaineMouv(v), v); return `<tr class="${ancienTaux(v) ? "ancien-taux" : ""}" title="${ancienTaux(v) ? "Vente d'avant le 31 octobre 10 h : ancien partage (50 / 18 / 18 / 14 %)" : ""}">
           <td class="ic">${icone(v)}</td>
           <td class="nom">${nomLigne(v)}<small>${detailLigne(v)}${v.client ? " · client : " + esc(v.client) : ""}</small></td>
           <td class="num">${nb(v.qte)}</td><td class="num">${nb(v.prix)}</td><td class="num"><b>${nb(p.total)}</b></td>
-          <td class="num p-vendeur">${nb(p.vendeur)}</td>${avecR ? `<td class="num p-gerante">${nb(p.gerante)}</td>` : ""}<td class="num p-boutique">${nb(p.boutique)}</td><td class="num p-forge">${nb(p.forge)}</td>
+          <td class="num p-vendeur">${nb(p.vendeur)}</td>${avecF ? `<td class="num p-formation">${p.formation ? nb(p.formation) : "—"}</td>` : ""}${avecR ? `<td class="num p-gerante">${nb(p.gerante)}</td>` : ""}<td class="num p-boutique">${nb(p.boutique)}</td><td class="num p-forge">${nb(p.forge)}</td>
           ${sup ? `<td class="actions-ligne"><button class="btn-sobre btn-petit" type="button" data-vente-edit="${v.id}" title="Modifier cette vente">✎</button><button class="btn-sobre btn-petit" type="button" data-vente-del="${v.id}" title="Supprimer cette vente">✕</button></td>` : ""}</tr>`; }).join("")}</tbody>`; }).join("")}
         <tfoot><tr><td></td><td>Total du jour</td><td class="num">${nb(cj.n)}</td><td></td><td class="num"><b>${nb(cj.total)}</b></td>
-          <td class="num p-vendeur"><b>${nb(cj.vendeur)}</b></td>${avecR ? `<td class="num p-gerante"><b>${nb(cj.gerante)}</b></td>` : ""}<td class="num p-boutique"><b>${nb(cj.boutique)}</b></td><td class="num p-forge"><b>${nb(cj.forge)}</b></td>${sup ? "<td></td>" : ""}</tr></tfoot>
+          <td class="num p-vendeur"><b>${nb(cj.vendeur)}</b></td>${avecF ? `<td class="num p-formation"><b>${nb(cj.formation)}</b></td>` : ""}${avecR ? `<td class="num p-gerante"><b>${nb(cj.gerante)}</b></td>` : ""}<td class="num p-boutique"><b>${nb(cj.boutique)}</b></td><td class="num p-forge"><b>${nb(cj.forge)}</b></td>${sup ? "<td></td>" : ""}</tr></tfoot>
       </table></div></div>`; },
     (s, ls) => `<div class="semaine-tete"><h3>${esc(fmtSemaine(s))}</h3>
         <p class="semaine-vendeurs">${parVendeur(ls).map(([nm, x]) => `<span>${esc(nm)} : <b>${nb(x)} ${M}</b></span>`).join("")}</p></div>
@@ -1694,7 +1719,7 @@
     const f = $("#form-mouv"); f.reset(); f.date.value = aujourdhui();
     const T = { vente: ["Nouvelle vente", "Client", "Retirer les quantités du stock", "Enregistrer la vente", "Facultatif"],
       achat: ["Nouvel achat", "Fournisseur", "Ajouter les quantités au stock", "Enregistrer l'achat", "Facultatif"],
-      offre: ["Nouvelle offre d'achat", "Fournisseur", "", "Publier l'offre", "Où acheter (facultatif)"],
+      offre: responsable() ? ["Nouvelle offre d'achat", "Fournisseur", "", "Publier l'offre", "Où acheter (facultatif)"] : ["Proposer une offre d'achat", "Fournisseur", "", "Envoyer la proposition", "Où acheter (facultatif)"],
       ajout: ["Ajout au stock", "Motif", "", "Ajouter au stock", "Ex. : récolte, fabrication…"],
       retrait: ["Retrait du stock", "Motif", "", "Retirer du stock", "Ex. : perte, utilisé pour une potion…"] }[genre];
     $("#f-mouv-titre").textContent = T[0] + " — " + (mouv.dom === "cuisine" ? "cuisine" : "alchimie");
@@ -1770,9 +1795,10 @@
   async function publierOffre(f, lignes) {
     const corps = { action: "offrir", mdp: session.mdp, nom: session.nom, domaine: mouv.dom, tiers: f.tiers.value.trim(), note: f.note.value.trim(), lignes, reserve: f.reserve.value };
     fermerF();
-    D.offres["tmp-" + Date.now().toString(36)] = { domaine: corps.domaine, lignes, fournisseur: corps.tiers, note: corps.note, reserve: corps.reserve, statut: "ouverte", creePar: session.nom, cree: new Date().toISOString() };
-    tresorQui = "offres"; vueOffre = "ouverte"; renderTout(); enCours++; renderSync();
-    try { const r = await appel(corps); enCours--; if (!enCours) accepter(r); renderTout(); toast("Offre d'achat publiée : l'équipe peut l'accepter"); }
+    const prop = !responsable();
+    D.offres["tmp-" + Date.now().toString(36)] = { domaine: corps.domaine, lignes, fournisseur: corps.tiers, note: corps.note, reserve: corps.reserve, statut: prop ? "proposee" : "ouverte", creePar: session.nom, cree: new Date().toISOString() };
+    tresorQui = "offres"; vueOffre = prop ? "proposee" : "ouverte"; renderTout(); enCours++; renderSync();
+    try { const r = await appel(corps); enCours--; if (!enCours) accepter(r); renderTout(); toast(prop ? "Proposition envoyée : Elvara, Amaury ou Edmond doivent la valider" : "Offre d'achat publiée : l'équipe peut l'accepter"); }
     catch (err) { enCours--; toast((err.message || "Échec") + " — offre non enregistrée.", true); charger(true); }
   }
 
@@ -2172,6 +2198,21 @@
   // Personnes affichées : les employés, plus toute personne ayant une formation de ce type
   const gensFo = (F, alch) => { const out = employesFo();
     F.filter(f => (f.ecole === FO_ALCH) === alch).forEach(f => { if (!out.some(n => norm(n) === norm(f.employe))) out.push(f.employe); }); return out; };
+  // Cagnottes de formation : 10 % des ventes de chaque employé ; la jauge vise le prochain cycle d'alchimie
+  function renderCagnottes(F) {
+    const gens = employesFo();
+    $("#fo-cagnottes").innerHTML = gens.map(n => {
+      const dispo = cagnotteDe(n), gagne = gagneFormation(n), utilise = utiliseFormation(n);
+      // Objectif : le premier cycle ni obtenu ni déjà payé (demandé ou à faire)
+      const cible = CYCLES_ALCH.find(c => { const e = etatCycle(F, n, c.niveau); return !e || (e.statut !== "obtenue" && e.statut !== "payee"); }) || null;
+      const pct = cible ? Math.min(100, Math.round(Math.max(0, dispo) / cible.prix * 100)) : 100;
+      const atteint = cible && dispo >= cible.prix;
+      return `<div class="cg-ligne${atteint ? " atteint" : ""}">
+        <div class="cg-tete"><b>${esc(n)}</b><span><b>${nb(dispo)}</b>${cible ? ` / ${nb(cible.prix)}` : ""} ${M}</span></div>
+        <div class="cg-jauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+        <small class="mute">${cible ? (atteint ? `✓ De quoi payer le ${cible.niveau.toLowerCase()} d'alchimie` : `Objectif : ${cible.niveau.toLowerCase()} d'alchimie · encore ${nb(Math.round((cible.prix - dispo) * 100) / 100)} ${M}`) : "Cursus d'alchimie terminé"}${utilise ? ` · ${nb(gagne)} ${M} gagnés, ${nb(utilise)} déjà utilisés` : ""}</small>
+      </div>`; }).join("") || `<p class="vide">Aucun employé.</p>`;
+  }
   function renderCursusAlchimie(F) {
     const gens = gensFo(F, true);
     $("#fo-alchimie").innerHTML = gens.map(n => {
@@ -2191,6 +2232,7 @@
   }
   function renderFormations() {
     const F = formations(), E = gensFo(F, false);
+    renderCagnottes(F);
     renderCursusAlchimie(F);
     $("#fo-ajouter").textContent = responsable() ? "+ Nouvelle formation" : "+ Demander une formation";
     $("#fo-grille").innerHTML = `<thead><tr><th>Employé</th>${ECOLES.map(e => `<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${E.map(n => `<tr><td class="nom"><b>${esc(n)}</b></td>${ECOLES.map(ec => {
@@ -2205,7 +2247,7 @@
       if (responsable() || (f.statut === "demandee" && estMoi(f.employe))) act.push(`<button class="btn-sobre btn-petit" type="button" data-fo-suppr="${f.id}">${f.statut === "demandee" && !responsable() ? "Annuler la demande" : "Supprimer"}</button>`);
       return `<article class="fo-carte cadre lis ${f.statut === "obtenue" ? "lis-fiole" : ""}">
         <div class="pack-tete"><b>${esc(f.employe)} — ${esc(f.ecole)} (${esc(f.niveau)})</b><span class="etat ${cl}">${esc(lib)}</span></div>
-        <p class="mute fo-info">Demandée par ${esc(f.demandePar || "?")}${f.cree ? " le " + dtCourt(f.cree) : ""}${f.payeLe ? ` · payée ${nb(+f.cout || 0)} ${M} (poche de ${POCHES_NOM[f.poche] || "?"}) par ${esc(f.payePar || "?")} le ${dtCourt(f.payeLe)}` : ""}${f.resultatLe ? ` · ${f.statut === "refusee" ? "refusée" : "résultat noté"} par ${esc(f.resultatPar || "?")} le ${dtCourt(f.resultatLe)}` : ""}</p>
+        <p class="mute fo-info">Demandée par ${esc(f.demandePar || "?")}${f.cree ? " le " + dtCourt(f.cree) : ""}${f.payeLe ? ` · payée ${nb(+f.cout || 0)} ${M} (${+f.cagnotte ? `${nb(+f.cagnotte)} pris sur sa cagnotte${(+f.cout || 0) > +f.cagnotte ? `, le reste de la poche de ${POCHES_NOM[f.poche] || "?"}` : ""}` : `poche de ${POCHES_NOM[f.poche] || "?"}`}) par ${esc(f.payePar || "?")} le ${dtCourt(f.payeLe)}` : ""}${f.resultatLe ? ` · ${f.statut === "refusee" ? "refusée" : "résultat noté"} par ${esc(f.resultatPar || "?")} le ${dtCourt(f.resultatLe)}` : ""}</p>
         ${f.note ? `<p class="fo-note">${esc(f.note)}</p>` : ""}
         ${act.length ? `<div class="actions">${act.join("")}</div>` : ""}</article>`; }).join("")
       : `<p class="vide">Aucune formation pour le moment.</p>`;
@@ -2241,16 +2283,32 @@
       "Formation demandée : " + f.ecole.value + " (" + f.niveau.value + ") pour " + emp);
   };
   let foPayer = null;
+  // Paiement : on prend d'abord sur la cagnotte de l'employé, le reste sur la poche choisie
+  function majCagnottePaiement(remplir) {
+    const fp = $("#form-fo-payer"), dispo = +fp.cagnotte.dataset.dispo || 0, cout = Math.max(0, +fp.cout.value || 0);
+    if (remplir) fp.cagnotte.value = Math.min(dispo, cout) || 0;
+    const cag = Math.min(+fp.cagnotte.value || 0, dispo, cout), reste = Math.round((cout - cag) * 100) / 100;
+    $("#fo-reste").textContent = reste > 0 ? `Reste ${nb(reste)} ${M} à payer de la poche ci-dessous.` : "Entièrement payée par la cagnotte.";
+    fp.poche.closest("label").hidden = reste <= 0;
+  }
+  $("#form-fo-payer").cout.addEventListener("input", () => majCagnottePaiement(true));
+  $("#form-fo-payer").cagnotte.addEventListener("input", () => majCagnottePaiement(false));
   $("#form-fo-payer").onsubmit = e => {
     e.preventDefault(); const f = e.target; if (!foPayer || !responsable()) return;
     fermerF();
-    enregistrer("formations", { [foPayer]: { statut: "payee", cout: Math.max(0, Math.round(+f.cout.value || 0)), poche: f.poche.value, payePar: session.nom, payeLe: new Date().toISOString() } }, "Formation payée");
+    const cout = Math.max(0, Math.round(+f.cout.value || 0)), emp = (D.formations[foPayer] || {}).employe;
+    const cag = Math.min(cout, Math.max(0, cagnotteDe(emp)), Math.max(0, Math.round((+String(f.cagnotte.value).replace(",", ".") || 0) * 100) / 100));
+    enregistrer("formations", { [foPayer]: { statut: "payee", cout, cagnotte: cag || null, poche: f.poche.value, payePar: session.nom, payeLe: new Date().toISOString() } }, "Formation payée");
   };
   document.addEventListener("click", e => {
     const p = e.target.closest("[data-fo-payer]");
     if (p && responsable()) { foPayer = p.dataset.foPayer; const fo = D.formations[foPayer]; $("#form-fo-payer").reset();
       $("#f-fo-payer-titre").textContent = "Payer la formation : " + fo.employe + " — " + fo.ecole + " (" + fo.niveau + ")";
-      if (fo.ecole === FO_ALCH && prixCycle(fo.niveau)) $("#form-fo-payer").cout.value = prixCycle(fo.niveau);
+      const fp = $("#form-fo-payer"), dispo = Math.max(0, cagnotteDe(fo.employe));
+      if (fo.ecole === FO_ALCH && prixCycle(fo.niveau)) fp.cout.value = prixCycle(fo.niveau);
+      fp.cagnotte.max = dispo; fp.cagnotte.dataset.dispo = dispo;
+      $("#fo-cagnotte-dispo").textContent = `(disponible : ${nb(dispo)} ${M})`;
+      majCagnottePaiement(true);
       ouvrirF("#f-fo-payer"); return; }
     const st = e.target.closest("[data-fo-statut]");
     if (st && responsable()) { const s2 = st.dataset.foStatut;
@@ -2602,9 +2660,9 @@ ${nom} peut quitter la boutique en prévenant la gérance. La gérance peut mett
     const garde = x => (!dom || domaineMouv(x) === dom) && (!m || (x.date || "").startsWith(m));
     const suffixe = (dom ? "-" + (dom === "cuisine" ? "marmite" : "fiole") : "") + (m ? "-" + m : "");
     let rows;
-    if (q === "ventes") rows = [["Date", "Partie", "Vendeur", "Article", "Nom anglais", "Type", "Qté", "Prix unitaire", "Total", "Part vendeur", "Part responsable", "Part Fiole/Marmite", "Part Eau Noire", "Client", "Pack", "Stock retiré"],
+    if (q === "ventes") rows = [["Date", "Partie", "Vendeur", "Article", "Nom anglais", "Type", "Qté", "Prix unitaire", "Total", "Part vendeur", "Part formation", "Part responsable", "Part Fiole/Marmite", "Part Eau Noire", "Client", "Pack", "Stock retiré"],
       ...ventes().filter(garde).sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(v => { const d = domaineMouv(v), p = parts(totalVente(v), d, v);
-        return [v.date, d === "cuisine" ? "Marmite" : "Fiole", v.vendeur, nomArticle(v), enArticle(v), typeVente(v), v.qte, num(v.prix), num(p.total), num(p.vendeur), num(p.gerante), num(p.boutique), num(p.forge), v.client || "", v.packNom || "", v.stock === false ? "non (" + (v.motifStock || "") + ")" : "oui"]; })];
+        return [v.date, d === "cuisine" ? "Marmite" : "Fiole", v.vendeur, nomArticle(v), enArticle(v), typeVente(v), v.qte, num(v.prix), num(p.total), num(p.vendeur), num(p.formation), num(p.gerante), num(p.boutique), num(p.forge), v.client || "", v.packNom || "", v.stock === false ? "non (" + (v.motifStock || "") + ")" : "oui"]; })];
     else if (q === "achats") rows = [["Date", "Partie", "Acheteur", "Article", "Nom anglais", "Qté", "Prix unitaire", "Total", "Fournisseur"],
       ...achats().filter(garde).sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(a => [a.date, domaineMouv(a) === "cuisine" ? "Marmite" : "Fiole", a.acheteur || "", nomArticle(a), enArticle(a), a.qte, num(a.prix), num(totalAchat(a)), a.fournisseur || ""])];
     else if (q === "journal") rows = [["Date", "Heure", "Type", "Article", "Nom anglais", "Stock", "Mouvement", "Avant", "Après", "Motif", "Détail", "Par"],

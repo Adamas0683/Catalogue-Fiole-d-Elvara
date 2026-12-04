@@ -266,6 +266,8 @@
           <button class="btn btn-petit" id="fo-ajouter" type="button">+ Demander une formation</button>
         </div>
         <p class="mute t-aide">Un employé demande une formation ; Elvara, Edmond ou Amaury la paient (ou la refusent), puis notent si elle est obtenue.</p>
+        <h3 class="en-h3">Cagnottes de formation <small class="mute">— 10 % des ventes de chaque employé</small></h3>
+        <div id="fo-cagnottes" class="cg-liste"></div>
         <h3 class="en-h3">Cursus d'alchimie <small class="mute">— 3 cycles : 250, 500 puis 1000 septims</small></h3>
         <div id="fo-alchimie" class="cy-liste"></div>
         <h3 class="en-h3">Écoles de magie <small class="mute">— Académie de Fortdhiver</small></h3>
@@ -558,8 +560,10 @@
   <div class="fenetre-corps">
     <h3 id="f-fo-payer-titre">Payer la formation</h3>
     <form class="form" id="form-fo-payer">
-      <label>Prix payé à l'Académie <input class="champ" name="cout" type="number" min="0" step="1" required> <small class="mute">septims</small></label>
-      <label>Payé de la poche de <select class="champ" name="poche"><option value="alchimie">La Fiole</option><option value="cuisine">La Marmite</option><option value="eaunoire">L'Eau Noire</option></select></label>
+      <label>Prix de la formation <input class="champ" name="cout" type="number" min="0" step="1" required> <small class="mute">septims</small></label>
+      <label>Pris sur la cagnotte de formation de l'employé <input class="champ" name="cagnotte" type="number" min="0" step="0.01"> <small class="mute" id="fo-cagnotte-dispo"></small></label>
+      <p class="mute" id="fo-reste"></p>
+      <label>Reste payé de la poche de <select class="champ" name="poche"><option value="alchimie">La Fiole</option><option value="cuisine">La Marmite</option><option value="eaunoire">L'Eau Noire</option></select></label>
       <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="submit">Formation payée</button></div>
     </form>
   </div>
