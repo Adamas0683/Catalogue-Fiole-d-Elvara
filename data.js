@@ -64,6 +64,7 @@ const EQUIPE = [
   { nom: "Roland", role: "employe" },
   { nom: "Ayden", role: "employe" },
   { nom: "Hestelle", role: "employe" },
+  { nom: "Tzelfek", role: "employe" },
 ];
 // Anciens employés : plus de compte ni d'onglet dans la trésorerie ;
 // leurs ventes restent seulement dans l'historique.
