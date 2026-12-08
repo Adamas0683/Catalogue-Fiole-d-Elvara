@@ -27,7 +27,7 @@
 
   // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
   // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
-  const VERSION_ATTENDUE = "2026-12-04";
+  const VERSION_ATTENDUE = "2026-12-08";
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
@@ -1337,7 +1337,7 @@
   const somme = l => l.reduce((s, a) => s + totalAchat(a), 0);
   let tresorDom = "alchimie", tresorVue = "ventes", tresorQui = null, vueOffre = "ouverte";
   // Ventes, ajouts et retraits : chacun dans SON onglet (Elvara/Amaury en alchimie, Edmond en cuisine, employés partout)
-  // Les employés (Aldéric, Roland, Ayden, Hestelle) travaillent pour la Fiole (alchimie)
+  // Les employés (Aldéric, Roland, Ayden, Hestelle, Tzelfek) travaillent pour la Fiole (alchimie)
   const peutVendre = d => !!session && (responsable() || d === "alchimie");
   const estMoi = qui => !!session && norm(qui) === norm(session.nom);
   const peutSupprimer = () => responsable();
