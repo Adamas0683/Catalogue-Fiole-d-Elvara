@@ -27,7 +27,7 @@
 
   // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
   // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
-  const VERSION_ATTENDUE = "2026-12-08";
+  const VERSION_ATTENDUE = "2026-12-12";
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
@@ -206,7 +206,7 @@
       if (c.collection === "packs" && Object.values(c.changements).some(k => k && (k.lignes || []).some(l => byPot[l.article] && byPot[l.article].interdit))) throw new Error("Un pack ne peut pas contenir d'objet interdit.");
       if (c.collection === "carte" && !editeurCarte()) throw new Error("Seul Aldéric peut modifier la carte des récoltes.");
       if (c.collection === "comptes" && !accesLivre()) throw new Error("Le livre des comptes est réservé à Elvara, Edmond et Amaury.");
-      if (session.role === "employe" && c.collection === "eaunoire") {
+      if (!peutEN() && c.collection === "eaunoire") {
         const EN0 = db.donnees.eaunoire || {}, ok = Object.keys(c.changements).every(id => { const v = c.changements[id], a = EN0[id];
           if (v === null) return a && a.type === "remise" && norm(a.par || "") === norm(c.nom);
           if (v.type === "remise") return !a && norm(v.par || "") === norm(c.nom);
@@ -362,7 +362,7 @@
   // Carte des récoltes (collection « carte » + lieux de départ de data.js)
   const nomIn = l => () => !!session && l.some(n => norm(n) === norm(session.nom));
   const accesLivre = nomIn(["Elvara", "Edmond", "Amaury"]);   // livre des comptes : loyer et sommes dues à l'Eau Noire
-  const accesCarte = nomIn(["Elvara", "Amaury", "Edmond", "Aldéric"]);   // voient l'onglet
+  const accesCarte = nomIn(["Elvara", "Amaury", "Edmond", "Viviane", "Aldéric"]);   // voient l'onglet
   const editeurCarte = nomIn(["Aldéric"]);                                // seul à placer, modifier, supprimer
   const titrePoint = p => p.titre || (p.ingredients || []).filter(id => byIng[id]).map(id => byIng[id].nom).join(", ") || "Point de récolte";
   // Ancienne carte peinte (1600 × 1200) -> coordonnées du jeu, ajustement sur 14 villes et lacs
@@ -401,7 +401,7 @@
     session = s;
     $("#ecran-connexion").hidden = true; $("#registre").hidden = false;
     $("#r-nom").textContent = s.nom;
-    $("#r-role").textContent = { gerante: s.nom === "Amaury" ? "Gérant" : "Gérante", employe: "Employé", cuisinier: "Cuisinier" }[s.role] || s.role;
+    $("#r-role").textContent = s.role === "cuisinier" && estEmploye(s.nom) ? "Employée de la Marmite" : { gerante: s.nom === "Amaury" ? "Gérant" : "Gérante", employe: "Employé", cuisinier: "Cuisinier" }[s.role] || s.role;
     $("#r-role").className = "badge " + s.role;
     document.body.classList.toggle("lecture-seule", s.role === "employe");
     // Elvara ne voit que l'alchimie, Edmond que la cuisine ; les employés voient tout
@@ -1296,7 +1296,7 @@
   const ancienTaux = v => !!v && quandVente(v) < BASCULE;
   const BASCULE_FO = new Date(BASCULE_FORMATION).getTime();
   // Part formation : seulement pour les ventes des employés ; les autres gardent vendeur + formation
-  const avecFormation = v => !!v && roleDe(v.vendeur) === "employe";
+  const avecFormation = v => !!v && estEmploye(v.vendeur);
   const tauxDe = (d, v) => { const k = d === "cuisine" ? "cuisine" : "alchimie";
     const t = Object.assign({ formation: 0 }, (ancienTaux(v) ? TAUX_AVANT : v && quandVente(v) < BASCULE_FO ? TAUX_SANS_FORMATION : TAUX)[k]);
     if (t.formation && v && !avecFormation(v)) { t.vendeur += t.formation; t.formation = 0; }
@@ -1360,6 +1360,8 @@
     return l;
   }
   const roleDe = n => (EQUIPE.find(p => norm(p.nom) === norm(n)) || {}).role;
+  // Employé (part formation, citoyenneté, formations) : rôle « employe », ou employée avec d'autres droits (Viviane)
+  const estEmploye = n => { const p = EQUIPE.find(x => norm(x.nom) === norm(n)); return !!p && (p.role === "employe" || !!p.employe); };
   const dans = (x, n) => norm(x || "") === norm(n);
 
   function renderTresor() {
@@ -1443,14 +1445,14 @@
     // Onglet d'une personne
     const Vp = V.filter(v => dans(v.vendeur, qui));
     $("#t-aide").innerHTML = moi ? "<b>Votre onglet</b> : enregistrez ici vos ventes, ajouts et retraits."
-      : `Onglet de <b>${esc(qui)}</b> : consultation seule. Seul${roleDe(qui) === "gerante" && qui !== "Amaury" ? "e" : ""} ${esc(qui)} peut y enregistrer des ventes.`;
+      : `Onglet de <b>${esc(qui)}</b> : consultation seule. Seul${(roleDe(qui) === "gerante" && qui !== "Amaury") || norm(qui) === "viviane" ? "e" : ""} ${esc(qui)} peut y enregistrer des ventes.`;
     const cm = cumul(Vp.filter(v => (v.date || "").startsWith(mc)));
     $("#t-resume").innerHTML = `
       <div class="bloc cadre"><strong>${nb(cumul(Vp.filter(v => v.date === auj)).total)}</strong><span>${M} vendus aujourd'hui</span></div>
       <div class="bloc cadre"><strong>${nb(cumul(Vp.filter(v => v.date && lundi(v.date) === sem)).total)}</strong><span>${M} vendus cette semaine</span></div>
       <div class="bloc cadre"><strong>${nb(cm.total)}</strong><span>${M} vendus — ${fmtMois(mc)}</span></div>
-      <div class="bloc cadre lis lis-vendeur"><strong>${nb(cm.vendeur)}</strong><span>${M} gardés (${roleDe(qui) === "employe" ? TX(d).vendeur : TX(d).vendeur + (TX(d).formation || 0)} %) — ${fmtMois(mc)}</span></div>`
-      + (roleDe(qui) === "employe" ? `<div class="bloc cadre lis lis-formation" data-aller="formations" style="cursor:pointer" title="10 % de ses ventes vont dans sa cagnotte de formation"><strong>${nb(cagnotteDe(qui))}</strong><span>${M} dans sa cagnotte de formation</span></div>` : "");
+      <div class="bloc cadre lis lis-vendeur"><strong>${nb(cm.vendeur)}</strong><span>${M} gardés (${estEmploye(qui) ? TX(d).vendeur : TX(d).vendeur + (TX(d).formation || 0)} %) — ${fmtMois(mc)}</span></div>`
+      + (estEmploye(qui) ? `<div class="bloc cadre lis lis-formation" data-aller="formations" style="cursor:pointer" title="10 % de ses ventes vont dans sa cagnotte de formation"><strong>${nb(cagnotteDe(qui))}</strong><span>${M} dans sa cagnotte de formation</span></div>` : "");
     if (tresorVue === "ventes") $("#t-liste").innerHTML = listeVentes(Vp.filter(garde), Vp.length, sup);
     else { const sens = tresorVue === "ajouts" ? "ajout" : "retrait", Mv = mouvements(sens).filter(x => domaineMouv(x) === d && dans(x.par, qui)); $("#t-liste").innerHTML = listeMouvements(Mv.filter(garde), Mv.length, sup, sens); }
   }
@@ -1815,7 +1817,7 @@
   const enStock = dom => enDe("stock").filter(x => byPot[x.potion] && domArt(x.potion) === dom).sort((a, b) => byPot[a.potion].nom.localeCompare(byPot[b.potion].nom, "fr"));
   const enMetiers = () => enDe("metier").sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr"));
   const enMembres = () => enDe("membre").sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr"));
-  const peutEN = () => responsable();   // gestion : stock, seuils, membres, métiers, parts de 15 septims
+  const peutEN = () => responsable() && nomIn(["Elvara", "Amaury", "Edmond"])();   // pas Viviane : distributions seulement   // gestion : stock, seuils, membres, métiers, parts de 15 septims
   const peutDistribuer = () => !!session;   // distributions (remises) : tout le monde, employés compris
   const peutAnnulerRemise = r => peutEN() || (!!session && norm(r.par || "") === norm(session.nom));
   // Articles attribués chaque semaine à un membre = somme des quotas de ses métiers (dom : filtre facultatif)
@@ -2103,7 +2105,7 @@
   const histoTarifs = () => (((D.comptes || {}).reglage || {}).historique || []).filter(x => x.fiole != null || x.marmite != null || x.citoyennete != null)
     .slice().sort((a, b) => a.depuis.localeCompare(b.depuis));
   const tarifsDe = sem => { const h = histoTarifs().filter(x => x.depuis <= sem); return Object.assign({}, TARIFS_DEFAUT, h.length ? h[h.length - 1] : {}); };
-  const employesLivre = () => EQUIPE.filter(e => e.role === "employe").map(e => e.nom);
+  const employesLivre = () => EQUIPE.filter(e => e.role === "employe" || e.employe).map(e => e.nom);
   const enregistrementLivre = id => (D.comptes || {})[id];
   // Sommes dues à l'Eau Noire par une partie pour une semaine : la part « Eau Noire » de chacune de ses ventes
   const dueEauNoire = (sem, d) => Math.round(ventes().filter(v => domaineMouv(v) === d && v.date && lundi(v.date) === sem)
@@ -2193,7 +2195,7 @@
     return null;   // cursus terminé
   }
   const formations = () => Object.keys(D.formations || {}).map(id => Object.assign({ id }, D.formations[id])).sort((a, b) => String(b.cree || "").localeCompare(String(a.cree || "")));
-  const employesFo = () => EQUIPE.filter(e => e.role === "employe").map(e => e.nom);
+  const employesFo = () => EQUIPE.filter(e => e.role === "employe" || e.employe).map(e => e.nom);
   const equipeFo = () => EQUIPE.map(e => e.nom).filter(n => !(typeof ANCIENS !== "undefined" ? ANCIENS : []).some(a => norm(a) === norm(n)));
   // Personnes affichées : les employés, plus toute personne ayant une formation de ce type
   const gensFo = (F, alch) => { const out = employesFo();

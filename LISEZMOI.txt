@@ -29,6 +29,10 @@ LE SITE
                modification et suppression des ventes, carte, accords,
                stock de l'Eau Noire. Chacun a un onglet dans la
                trésorerie de la Fiole et dans celle de la Marmite.
+    Viviane : employée de la Marmite, avec les droits d'Edmond, sauf la gestion
+               du stock de l'Eau Noire (distributions seulement) et le livre
+               des comptes. Comme les employés : part formation de 10 % et
+               citoyenneté dans le livre des comptes.
     Employés (Aldéric, Roland, Ayden, Hestelle, Tzelfek) : employés de la Fiole. Ils
                voient tout (y compris la cuisine) mais n'ont un onglet que
                dans la trésorerie alchimie (ventes, ajouts, retraits). Ils
@@ -45,7 +49,7 @@ LE SITE
       (cuisine) : sa part (40 % / 22 %) de toutes ses ventes, moins tous ses
       achats.
     - Offres d'achat (voir plus bas).
-    - Une personne (Elvara, Amaury ou Edmond, Aldéric, Roland, Ayden, Hestelle, Tzelfek) :
+    - Une personne (Elvara, Amaury ou Edmond, Aldéric, Roland, Ayden, Hestelle, Tzelfek, Viviane) :
       ses ventes, ajouts et retraits. Tout le monde peut consulter l'onglet
       de chacun, mais seule la personne elle-même peut y enregistrer
       (« + Vente », « + Ajout », « − Retrait » n'apparaissent que dans son
@@ -212,8 +216,9 @@ MISE EN PLACE (une seule fois, 5 minutes) — à faire par la gérante
          MDP_AYDEN     = "..."  (employé Ayden)
          MDP_HESTELLE  = "..."  (employée Hestelle)
          MDP_TZELFEK   = "..."  (employé Tzelfek)
+         MDP_VIVIANE   = "..."  (employée de la Marmite Viviane)
        Connexion à l'espace privé : identifiant (Elvara, Amaury, Edmond,
-       Aldéric, Roland, Ayden, Hestelle ou Tzelfek) + son mot de passe. Un compte dont le mot de
+       Aldéric, Roland, Ayden, Hestelle, Tzelfek ou Viviane) + son mot de passe. Un compte dont le mot de
        passe commence encore par « change-moi » est refusé. Après 8 essais
        ratés, l'identifiant est bloqué 15 minutes.
        Enregistrez.

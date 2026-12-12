@@ -65,6 +65,9 @@ const EQUIPE = [
   { nom: "Ayden", role: "employe" },
   { nom: "Hestelle", role: "employe" },
   { nom: "Tzelfek", role: "employe" },
+  // Viviane : employée de la Marmite avec les droits d'Edmond (rôle « cuisinier »), sauf la gestion
+  // de l'Eau Noire et le livre des comptes. « employe: true » : part formation de 10 %, citoyenneté.
+  { nom: "Viviane", role: "cuisinier", employe: true },
 ];
 // Anciens employés : plus de compte ni d'onglet dans la trésorerie ;
 // leurs ventes restent seulement dans l'historique.
