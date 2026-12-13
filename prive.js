@@ -2285,12 +2285,20 @@
     $("#rep-titre").textContent = "Comptes de la semaine " + libSemaine(r.sem);
     const enAttente = semainesEnAttente().filter(x => x.sem !== r.sem).length;
     const lignes = [];
-    if (r.en > 0) lignes.push(`<tr><td>À remettre à <b>l'Eau Noire</b><small class="mute"> — ${TAUX.alchimie.forge} % des ventes de la Fiole</small></td><td class="num"><b>${nb(r.en)}</b> ${M}</td></tr>`);
+    if (r.en > 0) lignes.push(`<tr><td>Part de <b>l'Eau Noire</b> — à donner à <b>Amaury</b><small class="mute"> — ${TAUX.alchimie.forge} % des ventes de la Fiole</small></td><td class="num"><b>${nb(r.en)}</b> ${M}</td></tr>`);
     Object.keys(r.fo).sort((a, b) => a.localeCompare(b, "fr")).forEach(n => lignes.push(`<tr><td>Formation ${/^[aeiouyéèêàâîïôûh]/i.test(n) ? "d'" : "de "}<b>${esc(n)}</b><small class="mute"> — sa cagnotte de formation : ${nb(cagnotteDe(n))} ${M}</small></td><td class="num"><b>${nb(r.fo[n])}</b> ${M}</td></tr>`));
+    // Dans Keizaal, on prend TOUT le contenu de l'armoire : on dit ce qui part et ce qui y retourne
+    const armoire = tresorDe("alchimie"), retour = rr2(armoire - r.total);
     $("#rep-corps").innerHTML = r.total > 0 ? `
-      <div class="resume fiche-resume"><div class="bloc cadre lis lis-fiole"><strong>${nb(r.total)}</strong><span>${M} à sortir de la trésorerie de la Fiole</span></div></div>
-      <div class="table-wrap"><table class="registre rep-table"><thead><tr><th>Où</th><th class="num">Montant</th></tr></thead><tbody>${lignes.join("")}</tbody></table></div>
-      <p class="mute">${manuel && r.sem === lundi(aujourdhui()) ? "La semaine n'est pas finie : les ventes enregistrées d'ici dimanche seront réparties aux prochains comptes. " : ""}« C'est fait » retire ces montants de la trésorerie de la Fiole et note l'Eau Noire payée dans le livre des comptes.</p>
+      <div class="resume fiche-resume rep-resume">
+        <div class="bloc cadre lis lis-fiole"><strong>${nb(armoire)}</strong><span>${M} dans l'armoire de la Fiole : à prendre en entier</span></div>
+        <div class="bloc cadre"><strong>${nb(r.total)}</strong><span>${M} à répartir (ci-dessous)</span></div>
+        <div class="bloc cadre lis lis-fiole ${retour < 0 ? "rupture" : ""}"><strong>${nb(Math.max(0, retour))}</strong><span>${M} à remettre dans l'armoire de la boutique</span></div>
+      </div>
+      ${retour < 0 ? `<p class="rouge">Attention : l'armoire devrait contenir au moins ${nb(r.total)} ${M} ; il manque ${nb(-retour)} ${M} (achats ou dépenses de la semaine).</p>` : ""}
+      ${r.en > 0 ? `<p class="rep-amaury">Sur ces ${nb(r.total)} ${M}, <b>${nb(r.en)} ${M}</b> reviennent à l'Eau Noire : à donner à <b>Amaury</b>.</p>` : ""}
+      <div class="table-wrap"><table class="registre rep-table"><thead><tr><th>Où</th><th class="num">Montant</th></tr></thead><tbody>${lignes.join("")}<tr class="rep-retour"><td>Remis dans <b>l'armoire de la boutique</b><small class="mute"> — la trésorerie de la Fiole</small></td><td class="num"><b>${nb(Math.max(0, retour))}</b> ${M}</td></tr></tbody></table></div>
+      <p class="mute">${manuel && r.sem === lundi(aujourdhui()) ? "La semaine n'est pas finie : les ventes enregistrées d'ici dimanche seront réparties aux prochains comptes. " : ""}Prenez tout le contenu de l'armoire (${nb(armoire)} ${M}), donnez chaque part, puis remettez ${nb(Math.max(0, retour))} ${M} dans l'armoire. « C'est fait » retire les parts réparties de la trésorerie de la Fiole et note l'Eau Noire payée dans le livre des comptes.</p>
       ${enAttente ? `<p class="rouge">Encore ${enAttente} autre${enAttente > 1 ? "s" : ""} semaine${enAttente > 1 ? "s" : ""} à faire après celle-ci.</p>` : ""}`
       : `<p class="vide">Rien à répartir pour la semaine ${libSemaine(r.sem)} : tout est déjà fait.</p>`;
     $("#rep-ok").hidden = !(r.total > 0);

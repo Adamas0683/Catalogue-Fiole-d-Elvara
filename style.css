@@ -998,3 +998,7 @@ body.front-edit .sceau-ing { opacity: .45; }
 /* Comptes de la semaine (Elvara) */
 .lien-repartition { color: var(--rouge-fonce, #8a2a1e) !important; font-weight: 600; }
 .rep-table td small { display: block; }
+.rep-amaury { margin: 10px 0; padding: 10px 14px; border-left: 4px solid var(--rouge-fonce, #8a2a1e); background: rgba(138, 42, 30, .08); }
+.rep-resume { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 560px) { .rep-resume { grid-template-columns: 1fr; } }
+.rep-table tr.rep-retour td { border-top: 2px solid var(--filet-fort); }

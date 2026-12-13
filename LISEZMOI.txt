@@ -407,6 +407,9 @@ COMPTES DE LA SEMAINE (Elvara)
     employés) des ventes de la Fiole restent dans la trésorerie de la Fiole.
     Le dimanche à 23 h, une fenêtre s'ouvre chez Elvara : ce qu'il faut sortir
     de la trésorerie et où (Eau Noire, formation de chaque employé).
+    La part de l'Eau Noire est à donner à Amaury (message dans la fenêtre).
+    Dans Keizaal on prend tout le contenu de l'armoire : la fenêtre indique aussi
+    combien remettre dans l'armoire de la boutique (trésorerie - parts réparties).
     « C'est fait » retire ces montants de la trésorerie de la Fiole et note
     l'Eau Noire payée dans le livre des comptes. Le lien « Faire les comptes
     de la semaine », en haut à côté de « Contrats », les fait à la main.
