@@ -27,7 +27,7 @@
 
   // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
   // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
-  const VERSION_ATTENDUE = "2026-12-12";
+  const VERSION_ATTENDUE = "2026-12-13";
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
@@ -40,7 +40,7 @@
   const byIng = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
   const byPot = Object.fromEntries(POTIONS.map(p => [p.id, p]));
   const CATS = ["Breuvages", "Soins et restauration", "Endurance", "Renforts", "Protections", "Poisons", "Nourriture"];
-  const VIDE = () => ({ ingredients: {}, potions: {}, carte: {}, accords: {}, ventes: {}, achats: {}, offres: {}, mouvements: {}, notes: {}, reglages: {}, eaunoire: {}, packs: {}, recoltes: {}, comptes: {}, formations: {}, contrats: {} });
+  const VIDE = () => ({ ingredients: {}, potions: {}, carte: {}, accords: {}, ventes: {}, achats: {}, offres: {}, mouvements: {}, notes: {}, reglages: {}, eaunoire: {}, packs: {}, recoltes: {}, comptes: {}, formations: {}, contrats: {}, repartitions: {} });
   // Mode démonstration (sans serveur) : mots de passe de test
   const MDP_DEMO = { "demo-amaury": "gerante", "demo-gerante": "gerante", "demo-employe": "employe", "demo-cuisinier": "cuisinier" };
   // Ce que le cuisinier peut modifier : nourriture et denrées de cuisine
@@ -135,10 +135,13 @@
       db.maj = now; db.par = c.nom; local.set("demo", db);
     }
     if (c.action === "fabriquer") {
-      const q = Math.max(1, Math.round(+c.qte || 1)), ingr = (c.ingredients || []).filter(l => l.article && l.qte);
-      ingr.forEach(l => { const o = D2[l.type === "potion" ? "potions" : "ingredients"]; const x = o[l.article] || (o[l.article] = {}); x.stock = Math.max(0, (+x.stock || 0) - l.qte); });
-      const x = D2.potions[c.potion] || (D2.potions[c.potion] = {}); x.stock = (+x.stock || 0) + q;
-      D2.mouvements[cle("fab-")] = { sens: "fabrication", type: "potion", article: c.potion, qte: q, ingredients: ingr, domaine: "alchimie", motif: c.motif || "", par: c.nom, date: jour, cree: now };
+      (c.lots || [c]).forEach((lot, i) => {
+        const q = Math.max(1, Math.round(+lot.qte || 1)), ingr = (lot.ingredients || []).filter(l => l.article && l.qte), plat = estPlat(lot.potion), edm = plat && lot.reserve !== "eau-noire";
+        ingr.forEach(l => { const o = D2[l.type === "potion" ? "potions" : "ingredients"]; const x = o[l.article] || (o[l.article] = {});
+          const f = l.type === "ingredient" && plat && COMMUN.has(l.article) ? "stockCuisine" : l.type === "potion" && edm ? "stockEdmond" : "stock"; x[f] = Math.max(0, (+x[f] || 0) - l.qte); });
+        const x = D2.potions[lot.potion] || (D2.potions[lot.potion] = {}), f = edm ? "stockEdmond" : "stock"; x[f] = (+x[f] || 0) + q;
+        D2.mouvements[cle("fab-") + "-" + i] = Object.assign({ sens: "fabrication", type: plat ? "nourriture" : "potion", article: lot.potion, qte: q, ingredients: ingr, domaine: plat ? "cuisine" : "alchimie", motif: c.motif || "", par: c.nom, date: jour, cree: now }, plat ? { reserve: edm ? "edmond" : "eau-noire" } : {});
+      });
       db.maj = now; db.par = c.nom; local.set("demo", db);
     }
     if (c.action === "proposer") {
@@ -206,6 +209,7 @@
       if (c.collection === "packs" && Object.values(c.changements).some(k => k && (k.lignes || []).some(l => byPot[l.article] && byPot[l.article].interdit))) throw new Error("Un pack ne peut pas contenir d'objet interdit.");
       if (c.collection === "carte" && !editeurCarte()) throw new Error("Seul Aldéric peut modifier la carte des récoltes.");
       if (c.collection === "comptes" && !accesLivre()) throw new Error("Le livre des comptes est réservé à Elvara, Edmond et Amaury.");
+      if (c.collection === "repartitions" && !estElvara()) throw new Error("Seule Elvara fait les comptes de la semaine.");
       if (!peutEN() && c.collection === "eaunoire") {
         const EN0 = db.donnees.eaunoire || {}, ok = Object.keys(c.changements).every(id => { const v = c.changements[id], a = EN0[id];
           if (v === null) return a && a.type === "remise" && norm(a.par || "") === norm(c.nom);
@@ -415,6 +419,8 @@
     $('[data-p="eaunoire"]').hidden = !accesEN();
     $('[data-p="packs"]').hidden = !session;
     $('[data-p="comptes"]').hidden = !accesLivre();
+    $("#nav-repartition").hidden = !estElvara();
+    setTimeout(verifierRepartition, 1500);
     $('[data-p="carte"]').hidden = !accesCarte();
     $("#j-inventaire").hidden = !responsable();
     if (onglet === "packs" && !session) onglet = "accueil";
@@ -427,7 +433,7 @@
     else charger();
   }
   function quitter() {
-    session = null; local.del("session");
+    session = null; local.del("session"); $("#nav-repartition").hidden = true;
     $("#registre").hidden = true; $("#ecran-connexion").hidden = false;
   }
   $("#form-connexion").onsubmit = async e => {
@@ -567,18 +573,12 @@
     const nAlerte = al.filter(a => a.type !== "accord").length;
     const ac = accords();
     $("#resume").innerHTML = `
-      <div class="bloc cadre"><strong>${ingEnStock}</strong><span>ingrédients en stock sur ${ING.length}</span></div>
-      <div class="bloc cadre"><strong>${potEnStock}</strong><span>produits en stock sur ${POT.length}</span></div>
-      <div class="bloc cadre"><strong>${nb(valeurPot)}</strong><span>${M} de stock (valeur au rachat, ingrédients compris)</span></div>
-      <div class="bloc cadre ${nAlerte ? "bas" : ""}"><strong>${nAlerte}</strong><span>stocks bas ou en rupture</span></div>
-      <div class="bloc cadre"><strong>${ac.filter(a => a.statut === "actif").length}</strong><span>accords actifs</span></div>
       <div class="bloc cadre" data-aller="${cuisinier() ? "tresor-cuisine" : "tresor-alchimie"}" style="cursor:pointer"><strong>${nb(totalJour(aujourdhui()))}</strong><span>${M} vendus aujourd'hui${monDomaine() ? "" : " (alchimie + cuisine)"}</span></div>`;
     // Trésoreries : la Fiole (alchimie), la Marmite (cuisine), l'Eau Noire, et la Boutique (Fiole + Marmite)
-    const tF = tresorDe("alchimie"), tM = tresorDe("cuisine"), tE = Math.round(cumul(ventes()).forge * 100) / 100, tB = Math.round((tF + tM) * 100) / 100;
+    const tF = tresorDe("alchimie"), tM = tresorDe("cuisine"), tB = Math.round((tF + tM) * 100) / 100;
     const carteT = (v, nom, detail, aller, lis) => `<div class="bloc cadre tresor-boutique lis ${lis} ${v < 0 ? "rupture" : ""}"${aller ? ` data-aller="${aller}" data-aller-qui="ensemble" style="cursor:pointer"` : ""} title="${detail}"><strong>${nb(v)}</strong><span>${M} — trésorerie ${nom}</span></div>`;
-    $("#resume-tresors").innerHTML = carteT(tF, "de la Fiole", TAUX.alchimie.boutique + " % des ventes d'alchimie, moins les achats d'alchimie", "tresor-alchimie", "lis-fiole")
+    $("#resume-tresors").innerHTML = carteT(tF, "de la Fiole", TAUX.alchimie.boutique + " % des ventes d'alchimie, moins les achats d'alchimie, plus les parts Eau Noire et formations en attente des comptes de la semaine", "tresor-alchimie", "lis-fiole")
       + carteT(tM, "de la Marmite", TAUX.cuisine.boutique + " % des ventes de cuisine, moins les achats de cuisine", "tresor-cuisine", "lis-marmite")
-      + carteT(tE, "de l'Eau Noire", TAUX.alchimie.forge + " % de toutes les ventes (alchimie et cuisine), plus les arrondis", "", "lis-forge")
       + carteT(tB, "de la Boutique", "La Fiole + la Marmite", "", "lis-boutique");
     const carteAlerte = a => `
       <div class="alerte ${a.type}" data-aller="${a.aller}"${a.qui ? ` data-aller-qui="${a.qui}"` : ""} style="cursor:pointer"><span class="ico">${a.ico}</span><div><b>${esc(a.titre)}</b><small>${esc(a.detail)}</small></div></div>`;
@@ -797,7 +797,77 @@
     if (F.sansRecette.length) l.push("", "*Sans recette : " + F.sansRecette.map(x => x.p.nom + " ×" + x.qte).join(", ") + "*");
     return l.join("\n");
   }
-  $("#p-fiche").onclick = () => { renderFiche(); ouvrirF("#f-fiche"); };
+  $("#p-fiche").onclick = () => ouvrirF("#f-fab-choix");
+  $("#fab-fiche").onclick = () => { $("#f-fab-choix").hidden = true; renderFiche(); ouvrirF("#f-fiche"); };
+  $("#fab-ponctuelle").onclick = () => { $("#f-fab-choix").hidden = true; $("#fab-lignes").innerHTML = ""; ajouterLigneFab(); majFab(); ouvrirF("#f-fab"); };
+
+  /* ---------- Fabrication ponctuelle : l'employé choisit quoi et combien ----------
+     Potions : ingrédients retirés du stock d'alchimie, potion ajoutée au stock.
+     Plats   : ingrédients retirés du stock de cuisine, plat ajouté à la réserve choisie. */
+  const fabProduits = () => POTIONS.filter(p => (p.recettes || []).some(r => r && r.length) && !p.nonFabricable)
+    .sort((a, b) => (estPlat(a.id) - estPlat(b.id)) || a.nom.localeCompare(b.nom, "fr"));
+  const texteRec = r => r.map(([id, q]) => (q == null ? "?" : q) + " " + nomIng(id)).join(", ");
+  function ajouterLigneFab() {
+    const L = fabProduits(), opt = l => l.map(p => `<option value="${p.id}">${esc(p.nom)}</option>`).join("");
+    const div = document.createElement("div"); div.className = "ligne-mouv fab-ligne";
+    div.innerHTML = `<select class="champ" data-fb="produit"><option value="">— Choisir —</option><optgroup label="Potions (la Fiole)">${opt(L.filter(p => !estPlat(p.id)))}</optgroup><optgroup label="Plats (la Marmite)">${opt(L.filter(p => estPlat(p.id)))}</optgroup></select>
+      <select class="champ" data-fb="recette" hidden></select>
+      <input class="champ" type="number" min="1" step="1" value="1" data-fb="qte" aria-label="Quantité fabriquée">
+      <button class="btn-sobre btn-petit" type="button" data-fb-suppr title="Retirer">✕</button>`;
+    $("#fab-lignes").appendChild(div);
+  }
+  function lotsFab() {
+    return $$("#fab-lignes .fab-ligne").map(l => {
+      const p = byPot[l.querySelector('[data-fb="produit"]').value]; if (!p) return null;
+      const recs = (p.recettes || []).filter(r => r && r.length), rec = recs[+l.querySelector('[data-fb="recette"]').value || 0] || recs[0];
+      const voulu = Math.max(1, Math.round(+l.querySelector('[data-fb="qte"]').value || 1)), rend = rendementDe(p.id), fois = Math.ceil(voulu / rend);
+      return { p, plat: estPlat(p.id), rec, fois, produit: fois * rend,
+        ingredients: rec.filter(([, q]) => q != null && q > 0).map(([id, q]) => ({ article: id, type: byIng[id] ? "ingredient" : "potion", qte: q * fois })),
+        inconnus: rec.filter(([, q]) => q == null).map(([id]) => nomIng(id)) };
+    }).filter(Boolean);
+  }
+  const dispoFab = (l, plat, res) => l.type === "ingredient" ? vueIng(l.article, plat ? "cuisine" : "alchimie").stock
+    : +(potV(l.article)[plat && res === "edmond" && estPlat(l.article) ? "stockEdmond" : "stock"]) || 0;
+  function majFab() {
+    $$("#fab-lignes .fab-ligne").forEach(l => {   // choix de la recette quand il y a des variantes
+      const p = byPot[l.querySelector('[data-fb="produit"]').value], s = l.querySelector('[data-fb="recette"]');
+      const recs = p ? (p.recettes || []).filter(r => r && r.length) : [];
+      if (s.dataset.pour !== (p ? p.id : "")) { s.dataset.pour = p ? p.id : ""; s.innerHTML = recs.map((r, i) => `<option value="${i}">${recs.length > 1 ? "Variante " + (i + 1) + " : " : ""}${esc(texteRec(r))}</option>`).join(""); }
+      s.hidden = !recs.length; s.disabled = recs.length < 2;
+    });
+    const lots = lotsFab(), res = $("#fab-reserve").value;
+    $("#fab-reserve-l").hidden = !lots.some(x => x.plat);
+    const besoins = {};
+    lots.forEach(x => x.ingredients.forEach(l => { const k = (x.plat ? "c|" : "a|") + l.type + "|" + l.article;
+      const b = besoins[k] || (besoins[k] = { l, plat: x.plat, q: 0 }); b.q += l.qte; }));
+    const B = Object.values(besoins).sort((a, b) => nomIng(a.l.article).localeCompare(nomIng(b.l.article), "fr"));
+    const manque = B.filter(b => dispoFab(b.l, b.plat, res) < b.q).length;
+    $("#fab-ok").disabled = !lots.length;
+    $("#fab-besoins").innerHTML = !lots.length ? `<p class="vide">Choisissez au moins un produit.</p>` : `
+      <p class="fab-resume"><b>Fabriqué :</b> ${lots.map(x => `${esc(x.p.nom)} ×${nb(x.produit)}${x.fois !== x.produit ? ` <small class="mute">(${x.fois} recette${x.fois > 1 ? "s" : ""})</small>` : ""}`).join(" · ")}</p>
+      <div class="table-wrap"><table class="registre fiche-table">
+        <thead><tr><th>Ingrédient retiré</th><th class="num">Quantité</th><th class="num">En stock</th><th class="num">Manque</th></tr></thead>
+        <tbody>${B.map(b => { const st = dispoFab(b.l, b.plat, res), m = Math.max(0, b.q - st);
+          return `<tr class="${m ? "fiche-manque" : ""}"><td class="nom">${esc(nomIng(b.l.article))} <small class="mute">${b.plat ? "cuisine" : "alchimie"}</small></td><td class="num"><b>${nb(b.q)}</b></td><td class="num">${nb(st)}</td><td class="num">${m ? `<b class="rouge">${nb(m)}</b>` : `<span class="ok">—</span>`}</td></tr>`; }).join("")}</tbody>
+      </table></div>
+      ${manque ? `<p class="rouge">Stock insuffisant pour ${manque} ingrédient${manque > 1 ? "s" : ""} : le stock restera à 0.</p>` : ""}
+      ${lots.some(x => x.inconnus.length) ? `<p class="mute">Quantité inconnue dans la recette (non retirée) : ${[...new Set(lots.flatMap(x => x.inconnus))].map(esc).join(", ")}.</p>` : ""}`;
+  }
+  $("#fab-plus").onclick = () => { ajouterLigneFab(); majFab(); };
+  $("#f-fab").addEventListener("change", majFab);
+  $("#f-fab").addEventListener("input", e => { if (e.target.matches('[data-fb="qte"]')) majFab(); });
+  $("#fab-lignes").addEventListener("click", e => { const b = e.target.closest("[data-fb-suppr]"); if (!b) return; b.closest(".fab-ligne").remove(); majFab(); });
+  $("#fab-ok").onclick = async () => {
+    const lots = lotsFab(), res = $("#fab-reserve").value; if (!lots.length) return;
+    if (!confirm("Fabriquer " + lots.map(x => x.p.nom + " ×" + x.produit).join(", ") + " ?\n\nLes ingrédients sont retirés du stock et les produits ajoutés.")) return;
+    $("#fab-ok").disabled = true; enCours++; renderSync();
+    try {
+      const r = await appel({ action: "fabriquer", mdp: session.mdp, nom: session.nom, motif: "Fabrication ponctuelle",
+        lots: lots.map(x => ({ potion: x.p.id, qte: x.produit, ingredients: x.ingredients, reserve: res })) });
+      enCours--; if (!enCours) accepter(r); renderTout(); $("#f-fab").hidden = true;
+      toast("Fabrication enregistrée : stocks mis à jour");
+    } catch (err) { enCours--; $("#fab-ok").disabled = false; toast(err.message || "Échec", true); charger(true); }
+  };
   // Potions par recette (Elvara, Amaury, Edmond)
   $("#fiche-corps").addEventListener("change", e => {
     const r = e.target.closest("[data-rend]"); if (!r) return;
@@ -1315,7 +1385,10 @@
     s.total += p.total; s.vendeur += p.vendeur; s.formation += p.formation; s.gerante += p.gerante; s.boutique += p.boutique; s.forge += p.forge; s.n += (v.qte || 0); return s; },
     { total: 0, vendeur: 0, formation: 0, gerante: 0, boutique: 0, forge: 0, n: 0 });
   // Trésorerie d'une partie : sa part (18 %) de toutes ses ventes, moins tous ses achats
-  const tresorDe = d => Math.round((cumul(ventes().filter(v => domaineMouv(v) === d)).boutique - somme(achats().filter(a => domaineMouv(a) === d))) * 100) / 100;
+  // Trésorerie de la Fiole : elle garde aussi les parts Eau Noire et formations de ses ventes (depuis REP_DEBUT)
+  // jusqu'aux comptes de la semaine faits par Elvara (collection « repartitions »)
+  const tresorDe = d => Math.round((cumul(ventes().filter(v => domaineMouv(v) === d)).boutique - somme(achats().filter(a => domaineMouv(a) === d))
+    + (d === "alchimie" ? retenuFiole() - repartiTotal() : 0)) * 100) / 100;
   const lundi = j => { const d = new Date(j + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const fmtSemaine = l => { const a = new Date(l + "T12:00:00"), b = new Date(a); b.setDate(a.getDate() + 6);
@@ -1338,7 +1411,9 @@
   let tresorDom = "alchimie", tresorVue = "ventes", tresorQui = null, vueOffre = "ouverte";
   // Ventes, ajouts et retraits : chacun dans SON onglet (Elvara/Amaury en alchimie, Edmond en cuisine, employés partout)
   // Les employés (Aldéric, Roland, Ayden, Hestelle, Tzelfek) travaillent pour la Fiole (alchimie)
-  const peutVendre = d => !!session && (responsable() || d === "alchimie");
+  // Employée exclusive de la Marmite (Viviane) : ne vend que pour la cuisine
+  const exclusifCuisine = n => (EQUIPE.find(p => norm(p.nom) === norm(n)) || {}).partie === "cuisine";
+  const peutVendre = d => !!session && (d === "alchimie" ? !exclusifCuisine(session.nom) : responsable());
   const estMoi = qui => !!session && norm(qui) === norm(session.nom);
   const peutSupprimer = () => responsable();
   const peutOffrir = () => responsable();   // offres d'achat : Elvara / Amaury (alchimie), Edmond (cuisine)
@@ -1352,11 +1427,11 @@
   // (sauf les anciens employés : leurs ventes restent seulement dans l'historique)
   function personnes(d, V, Mt) {
     // Fiole : les responsables et les employés ; Marmite : les responsables
-    const l = EQUIPE.filter(p => d === "cuisine" ? p.role !== "employe" : true).map(p => p.nom);
+    const l = EQUIPE.filter(p => d === "cuisine" ? p.role !== "employe" : p.partie !== "cuisine").map(p => p.nom);
     const plus = [...V.map(v => v.vendeur), ...Mt.map(m => m.par)];
     if (session && peutVendre(d)) plus.push(session.nom);
     const ancien = n => (typeof ANCIENS !== "undefined" ? ANCIENS : []).some(a => norm(a) === norm(n));
-    plus.filter(Boolean).forEach(n => { if (!ancien(n) && !l.some(x => norm(x) === norm(n))) l.push(n); });
+    plus.filter(Boolean).forEach(n => { if (!ancien(n) && !(d === "alchimie" && exclusifCuisine(n)) && !l.some(x => norm(x) === norm(n))) l.push(n); });
     return l;
   }
   const roleDe = n => (EQUIPE.find(p => norm(p.nom) === norm(n)) || {}).role;
@@ -1933,7 +2008,7 @@
 
   // Historique : semaines passées (depuis la mise en service de l'onglet), membres servis / non servis.
   // Les parts sont calculées avec les métiers actuels ; un membre ne compte qu'à partir de la semaine de son ajout.
-  const EN_DEBUT = "2026-10-26", EN_SEMAINES = 12;
+  const EN_DEBUT = "2026-10-26", EN_SEMAINES = 1;   // historique : la semaine passée seulement
   function renderHistoriqueEN(Mb, sem) {
     const debut = [EN_DEBUT, ...enDe("remise").map(r => r.semaine).filter(Boolean)].sort()[0], semaines = [];
     for (let d = new Date(sem + "T12:00:00"); semaines.length < EN_SEMAINES;) { d.setDate(d.getDate() - 7); const l = lundi(d.toISOString().slice(0, 10)); if (l < debut) break; semaines.push(l); }
@@ -2163,6 +2238,86 @@
     const a = e.target.closest("[data-lc-annuler]");
     if (a && confirm("Annuler ce paiement ?")) enregistrer("comptes", { [a.dataset.lcAnnuler]: null }, "Paiement annulé");
   });
+
+  /* =================================================================
+     COMPTES DE LA SEMAINE (Elvara) — collection « repartitions » :
+       rep-<lundi>-<n> {semaine, eauNoire, formations:{nom: montant}, total, date, par}
+     Les parts « Eau Noire » (10 %) et « formation » (10 % des ventes des employés) des
+     ventes de la Fiole restent dans la trésorerie de la Fiole jusqu'aux comptes de la
+     semaine : le dimanche à 23 h, une fenêtre s'ouvre chez Elvara avec ce qu'il faut
+     sortir et où ; « Faire les comptes de la semaine » (en haut) les déclenche à la main.
+     ================================================================= */
+  const REP_DEBUT = "2026-12-07";   // première semaine concernée (lundi)
+  const estElvara = () => !!session && norm(session.nom) === "elvara";
+  const rr2 = x => Math.round(x * 100) / 100;
+  const ventesFioleSem = sem => ventes().filter(v => domaineMouv(v) === "alchimie" && v.date && lundi(v.date) === sem);
+  const retenuFiole = () => ventes().filter(v => domaineMouv(v) === "alchimie" && v.date && lundi(v.date) >= REP_DEBUT)
+    .reduce((t, v) => { const p = parts(totalVente(v), "alchimie", v); return t + p.forge + p.formation; }, 0);
+  const repartitions = () => Object.keys(D.repartitions || {}).map(id => Object.assign({ id }, D.repartitions[id]));
+  const repartiTotal = () => repartitions().reduce((t, r) => t + (+r.total || 0), 0);
+  // Ce qu'il reste à répartir pour une semaine (ventes de la Fiole, moins les comptes déjà faits)
+  function resteSemaine(sem) {
+    let en = 0; const fo = {};
+    ventesFioleSem(sem).forEach(v => { const p = parts(totalVente(v), "alchimie", v); en += p.forge; if (p.formation) fo[v.vendeur] = (fo[v.vendeur] || 0) + p.formation; });
+    const R = repartitions().filter(r => r.semaine === sem);
+    // Eau Noire déjà notée payée à la main dans le livre des comptes (hors comptes de la semaine)
+    const livre = (D.comptes || {})["en-" + sem + "-alchimie"], dejaEN = R.reduce((t, r) => t + (+r.eauNoire || 0), 0) + (livre && !livre.repartition ? +livre.montant || 0 : 0);
+    const out = { sem, en: Math.max(0, rr2(en - dejaEN)), fo: {} };
+    Object.keys(fo).forEach(n => { const x = rr2(fo[n] - R.reduce((t, r) => t + (+((r.formations || {})[n]) || 0), 0)); if (x > 0.004) out.fo[n] = x; });
+    out.total = rr2(out.en + Object.values(out.fo).reduce((t, x) => t + x, 0));
+    return out;
+  }
+  // Semaines terminées (le dimanche à 23 h) qui ont encore quelque chose à répartir
+  function semainesEnAttente() {
+    const maint = new Date(), sem0 = lundi(aujourdhui()), out = [];
+    const finie = sem => sem < sem0 || (sem === sem0 && maint.getDay() === 0 && maint.getHours() >= 23);
+    for (let d = new Date(REP_DEBUT + "T12:00:00"); ; d.setDate(d.getDate() + 7)) {
+      const sem = lundi(d.toISOString().slice(0, 10)); if (sem > sem0) break;
+      if (finie(sem)) { const r = resteSemaine(sem); if (r.total > 0) out.push(r); }
+    }
+    return out;
+  }
+  const finSemaine = sem => { const d = new Date(sem + "T12:00:00"); d.setDate(d.getDate() + 6); return d; };
+  const libSemaine = sem => "du " + new Date(sem + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + " au " + finSemaine(sem).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  let repAffiche = null, repReporte = 0;
+  function ouvrirRepartition(r, manuel) {
+    repAffiche = r;
+    $("#rep-titre").textContent = "Comptes de la semaine " + libSemaine(r.sem);
+    const enAttente = semainesEnAttente().filter(x => x.sem !== r.sem).length;
+    const lignes = [];
+    if (r.en > 0) lignes.push(`<tr><td>À remettre à <b>l'Eau Noire</b><small class="mute"> — ${TAUX.alchimie.forge} % des ventes de la Fiole</small></td><td class="num"><b>${nb(r.en)}</b> ${M}</td></tr>`);
+    Object.keys(r.fo).sort((a, b) => a.localeCompare(b, "fr")).forEach(n => lignes.push(`<tr><td>Formation ${/^[aeiouyéèêàâîïôûh]/i.test(n) ? "d'" : "de "}<b>${esc(n)}</b><small class="mute"> — sa cagnotte de formation : ${nb(cagnotteDe(n))} ${M}</small></td><td class="num"><b>${nb(r.fo[n])}</b> ${M}</td></tr>`));
+    $("#rep-corps").innerHTML = r.total > 0 ? `
+      <div class="resume fiche-resume"><div class="bloc cadre lis lis-fiole"><strong>${nb(r.total)}</strong><span>${M} à sortir de la trésorerie de la Fiole</span></div></div>
+      <div class="table-wrap"><table class="registre rep-table"><thead><tr><th>Où</th><th class="num">Montant</th></tr></thead><tbody>${lignes.join("")}</tbody></table></div>
+      <p class="mute">${manuel && r.sem === lundi(aujourdhui()) ? "La semaine n'est pas finie : les ventes enregistrées d'ici dimanche seront réparties aux prochains comptes. " : ""}« C'est fait » retire ces montants de la trésorerie de la Fiole et note l'Eau Noire payée dans le livre des comptes.</p>
+      ${enAttente ? `<p class="rouge">Encore ${enAttente} autre${enAttente > 1 ? "s" : ""} semaine${enAttente > 1 ? "s" : ""} à faire après celle-ci.</p>` : ""}`
+      : `<p class="vide">Rien à répartir pour la semaine ${libSemaine(r.sem)} : tout est déjà fait.</p>`;
+    $("#rep-ok").hidden = !(r.total > 0);
+    $("#rep-plus-tard").textContent = r.total > 0 ? "Plus tard" : "Fermer";
+    ouvrirF("#f-rep");
+  }
+  // Ouverture automatique chez Elvara (au chargement, puis chaque minute)
+  function verifierRepartition() {
+    if (!estElvara() || Date.now() - repReporte < 3600000 || $$(".fenetre").some(f => !f.hidden)) return;
+    const l = semainesEnAttente(); if (l.length) ouvrirRepartition(l[0]);
+  }
+  setInterval(verifierRepartition, 60000);
+  $("#nav-repartition").addEventListener("click", e => { e.preventDefault(); if (!estElvara()) return; $("#nav").classList.remove("ouvert");
+    const l = semainesEnAttente(); ouvrirRepartition(l.length ? l[0] : resteSemaine(lundi(aujourdhui())), true); });
+  $("#rep-plus-tard").onclick = () => { repReporte = Date.now(); $("#f-rep").hidden = true; };
+  $("#rep-ok").onclick = async () => {
+    const r = repAffiche; if (!r || !(r.total > 0) || !estElvara()) return;
+    const maint = new Date().toISOString(), id = "rep-" + r.sem + "-" + Date.now().toString(36);
+    $("#f-rep").hidden = true;
+    await enregistrer("repartitions", { [id]: { semaine: r.sem, eauNoire: r.en, formations: r.fo, total: r.total, date: maint, par: session.nom } }, "Comptes de la semaine faits : " + nb(r.total) + " " + M + " répartis");
+    if (r.en > 0 && accesLivre()) {   // l'Eau Noire de la Fiole apparaît payée dans le livre des comptes
+      const lid = "en-" + r.sem + "-alchimie", a = (D.comptes || {})[lid];
+      const deja = a && a.repartition ? +a.montant || 0 : 0;
+      if (!a || a.repartition) await enregistrer("comptes", { [lid]: { type: "eaunoire", partie: "alchimie", semaine: r.sem, montant: rr2(deja + r.en), date: maint, par: session.nom, repartition: true } });
+    }
+    setTimeout(verifierRepartition, 800);
+  };
 
   /* =================================================================
      FORMATIONS DE MAGIE (Académie de Fortdhiver) — collection « formations » :

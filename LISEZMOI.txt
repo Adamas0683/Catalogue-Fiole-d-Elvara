@@ -401,3 +401,20 @@ TEXTES DE LA BOUTIQUE
 METTRE EN LIGNE (GitHub Pages)
   Comme pour les autres catalogues : nouveau dépôt, git push, puis
   Settings > Pages > branche main, dossier / (root).
+
+COMPTES DE LA SEMAINE (Elvara)
+    Les parts « Eau Noire » (10 %) et « formation » (10 % des ventes des
+    employés) des ventes de la Fiole restent dans la trésorerie de la Fiole.
+    Le dimanche à 23 h, une fenêtre s'ouvre chez Elvara : ce qu'il faut sortir
+    de la trésorerie et où (Eau Noire, formation de chaque employé).
+    « C'est fait » retire ces montants de la trésorerie de la Fiole et note
+    l'Eau Noire payée dans le livre des comptes. Le lien « Faire les comptes
+    de la semaine », en haut à côté de « Contrats », les fait à la main.
+    Données : collection « repartitions » (écriture réservée à Elvara).
+
+FABRICATION
+    Le bouton « Fiche de fabrication » (onglet Potions et nourriture) propose :
+    - la fiche complète (potions sous leur seuil, stocks, ingrédients) ;
+    - la fabrication ponctuelle : choisir les potions ou plats fabriqués et
+      leur quantité ; les ingrédients sont retirés (alchimie pour les potions,
+      cuisine pour les plats) et les produits ajoutés au stock.

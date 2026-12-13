@@ -983,3 +983,18 @@ body.front-edit .sceau-ing { opacity: .45; }
 .cg-ligne.atteint .cg-jauge i { background: var(--ok); }
 .cg-ligne small { font-size: .78rem; }
 .statut.proposee { background: rgba(107, 74, 143, .12); color: var(--c-formation); border-color: var(--c-formation); }
+
+/* Fabrication : choix entre la fiche et la fabrication ponctuelle */
+.fab-choix { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 4px; }
+.fab-option { display: grid; gap: 6px; text-align: left; padding: 14px 16px; cursor: pointer; font: inherit; color: var(--encre); background: rgba(255,250,236,.6); border: 1px solid var(--filet-fort); }
+.fab-option b { font: 400 1.1rem var(--tete); }
+.fab-option span { color: var(--sepia); font-size: .9rem; }
+.fab-option:hover { border-color: var(--rouge-fonce, #8a2a1e); background: rgba(255,250,236,.9); }
+@media (max-width: 560px) { .fab-choix { grid-template-columns: 1fr; } }
+.ligne-mouv.fab-ligne { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 80px 40px; }
+@media (max-width: 560px) { .ligne-mouv.fab-ligne { grid-template-columns: 1fr 70px 34px; } .ligne-mouv.fab-ligne [data-fb="recette"], .ligne-mouv.fab-ligne.tete span:nth-child(2) { grid-column: 1 / -1; order: 5; } }
+.fab-resume { margin: 12px 0 6px; }
+#fab-reserve-l { margin-top: 10px; }
+/* Comptes de la semaine (Elvara) */
+.lien-repartition { color: var(--rouge-fonce, #8a2a1e) !important; font-weight: 600; }
+.rep-table td small { display: block; }

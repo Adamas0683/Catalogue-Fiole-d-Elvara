@@ -32,6 +32,7 @@
       <a href="prive.html" class="actif">Espace privé</a>
       <a href="reglement.html" class="lien-reglement">Règlement</a>
       <a href="prive.html#contrats" class="lien-contrats" id="nav-contrats">Contrats</a>
+      <a href="#" class="lien-repartition" id="nav-repartition" hidden>Faire les comptes de la semaine</a>
     </nav>
     <button class="burger" id="burger" type="button" aria-label="Menu"><span></span><span></span><span></span></button>
   </header>
@@ -223,7 +224,7 @@
           <button class="btn lis-marmite" id="en-remettre-plats" type="button">Remettre les plats</button>
         </div>
         <h3 class="en-h3">Historique des distributions</h3>
-        <p class="mute t-aide">La distribution repart à zéro chaque semaine, le dimanche à minuit (le stock, lui, reste tel quel). Pour chaque semaine passée : qui a été servi, et qui n'a pas reçu sa part. « Distribution faite » enregistre une distribution en retard et retire les articles du stock de l'Eau Noire.</p>
+        <p class="mute t-aide">La distribution repart à zéro chaque semaine, le dimanche à minuit (le stock, lui, reste tel quel). Pour la semaine passée : qui a été servi, et qui n'a pas reçu sa part. « Distribution faite » enregistre une distribution en retard et retire les articles du stock de l'Eau Noire.</p>
         <div id="en-historique"></div>
       </div>
 
@@ -472,6 +473,40 @@
       <fieldset class="en-choix-metiers"><legend>Métier(s) exercé(s)</legend><div id="f-en-membre-metiers"></div></fieldset>
       <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="submit">Enregistrer</button></div>
     </form>
+  </div>
+</div>
+
+<div class="fenetre" id="f-fab-choix" hidden>
+  <div class="fenetre-corps">
+    <h3>Fabrication</h3>
+    <div class="fab-choix">
+      <button class="fab-option cadre" type="button" id="fab-fiche"><b>Fiche de fabrication</b><span>Toutes les potions sous leur seuil, avec les stocks et les ingrédients à prendre sur soi.</span></button>
+      <button class="fab-option cadre" type="button" id="fab-ponctuelle"><b>Fabrication ponctuelle</b><span>Choisir ce que l'on fabrique (potions ou plats) et en quelle quantité : les stocks sont mis à jour.</span></button>
+    </div>
+    <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button></div>
+  </div>
+</div>
+
+<div class="fenetre" id="f-fab" hidden>
+  <div class="fenetre-corps large">
+    <h3>Fabrication ponctuelle</h3>
+    <p class="mute">Choisissez ce que vous avez fabriqué et la quantité obtenue. Les ingrédients de la recette sont retirés du stock (alchimie pour les potions, cuisine pour les plats) et les produits ajoutés.</p>
+    <div class="lignes-mouv">
+      <div class="ligne-mouv tete fab-ligne"><span>Produit</span><span>Recette</span><span>Quantité</span><span></span></div>
+      <div id="fab-lignes"></div>
+      <button class="btn-sobre btn-petit" type="button" id="fab-plus">+ Ajouter un produit</button>
+    </div>
+    <label id="fab-reserve-l" hidden>Plats rangés dans <select class="champ" id="fab-reserve" style="width:auto"><option value="edmond">la réserve de la Marmite (Edmond)</option><option value="eau-noire">le stock de l'Eau Noire</option></select></label>
+    <div id="fab-besoins"></div>
+    <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="button" id="fab-ok">Fabriquer</button></div>
+  </div>
+</div>
+
+<div class="fenetre" id="f-rep" hidden>
+  <div class="fenetre-corps large">
+    <h3 id="rep-titre">Comptes de la semaine</h3>
+    <div id="rep-corps"></div>
+    <div class="form-actions"><button class="btn-sobre" type="button" id="rep-plus-tard">Plus tard</button><button class="btn" type="button" id="rep-ok">C'est fait</button></div>
   </div>
 </div>
 
