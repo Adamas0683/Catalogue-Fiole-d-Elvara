@@ -32,6 +32,7 @@
       <a href="prive.html" class="actif">Espace privé</a>
       <a href="reglement.html" class="lien-reglement">Règlement</a>
       <a href="prive.html#contrats" class="lien-contrats" id="nav-contrats">Contrats</a>
+      <a href="prive.html#reunions" class="lien-reunions" id="nav-reunions" hidden>Réunion<span class="pastille-nav" id="reu-pastille" hidden></span></a>
       <a href="#" class="lien-repartition" id="nav-repartition" hidden>Faire les comptes de la semaine</a>
     </nav>
     <button class="burger" id="burger" type="button" aria-label="Menu"><span></span><span></span><span></span></button>
@@ -287,6 +288,16 @@
         <div id="ct-liste"></div>
       </div>
 
+      <!-- Comptes rendus de réunion (tout le monde lit, la gérance écrit) -->
+      <div class="panneau" id="panneau-reunions" hidden>
+        <div class="panneau-tete">
+          <h2>Réunions</h2>
+          <button class="btn btn-petit" id="reu-ajouter" type="button" hidden>+ Nouveau compte rendu</button>
+        </div>
+        <p class="mute t-aide">Ce qui a été dit à chaque réunion de la semaine, du plus récent au plus ancien.</p>
+        <div id="reu-liste"></div>
+      </div>
+
       <!-- Livre des comptes (Elvara, Edmond, Amaury) -->
       <div class="panneau" id="panneau-comptes" hidden>
         <div class="panneau-tete">
@@ -499,6 +510,21 @@
     <label id="fab-reserve-l" hidden>Plats rangés dans <select class="champ" id="fab-reserve" style="width:auto"><option value="edmond">la réserve de la Marmite (Edmond)</option><option value="eau-noire">le stock de l'Eau Noire</option></select></label>
     <div id="fab-besoins"></div>
     <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="button" id="fab-ok">Fabriquer</button></div>
+  </div>
+</div>
+
+<div class="fenetre" id="f-reunion" hidden>
+  <div class="fenetre-corps large">
+    <h3 id="reu-form-titre">Nouveau compte rendu</h3>
+    <form id="form-reunion">
+      <div class="grille-2">
+        <label>Date de la réunion <input class="champ" name="date" type="date" required></label>
+        <label>Titre <input class="champ" name="titre" maxlength="120" placeholder="Réunion de la semaine"></label>
+      </div>
+      <label>Ce qui a été dit <small class="mute">(un point par ligne)</small>
+        <textarea class="champ" name="points" rows="12" required></textarea></label>
+      <div class="form-actions"><button class="btn-sobre" type="button" data-fermer>Annuler</button><button class="btn" type="submit">Publier</button></div>
+    </form>
   </div>
 </div>
 

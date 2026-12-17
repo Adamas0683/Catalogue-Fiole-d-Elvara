@@ -421,3 +421,12 @@ FABRICATION
     - la fabrication ponctuelle : choisir les potions ou plats fabriqués et
       leur quantité ; les ingrédients sont retirés (alchimie pour les potions,
       cuisine pour les plats) et les produits ajoutés au stock.
+
+RÉUNIONS
+    Lien « Réunion » en haut de l'espace privé, pour tout le monde : les comptes
+    rendus de chaque semaine, du plus récent au plus ancien. Un signal rouge (avec
+    le nombre) annonce un compte rendu non lu ; il disparaît à l'ouverture de la
+    page (mémorisé sur l'appareil de chacun). Elvara, Amaury, Edmond et Viviane
+    publient, modifient et suppriment les comptes rendus (« + Nouveau compte
+    rendu », un point par ligne). Données : collection « reunions ».
+    Le premier compte rendu (17 décembre) est dans data.js (REUNIONS_DEPART).

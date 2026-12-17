@@ -27,7 +27,7 @@
 
   // Version du serveur en ligne, affichée sous la connexion : permet de vérifier que la
   // « Nouvelle version » du script a bien été publiée et quels comptes il connaît.
-  const VERSION_ATTENDUE = "2026-12-13";
+  const VERSION_ATTENDUE = "2026-12-17";
   if (API) fetch(API).then(r => r.json()).then(r => {
     const z = document.getElementById("c-serveur"); if (!z) return;
     const s = r && r.serveur;
@@ -40,7 +40,7 @@
   const byIng = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
   const byPot = Object.fromEntries(POTIONS.map(p => [p.id, p]));
   const CATS = ["Breuvages", "Soins et restauration", "Endurance", "Renforts", "Protections", "Poisons", "Nourriture"];
-  const VIDE = () => ({ ingredients: {}, potions: {}, carte: {}, accords: {}, ventes: {}, achats: {}, offres: {}, mouvements: {}, notes: {}, reglages: {}, eaunoire: {}, packs: {}, recoltes: {}, comptes: {}, formations: {}, contrats: {}, repartitions: {} });
+  const VIDE = () => ({ ingredients: {}, potions: {}, carte: {}, accords: {}, ventes: {}, achats: {}, offres: {}, mouvements: {}, notes: {}, reglages: {}, eaunoire: {}, packs: {}, recoltes: {}, comptes: {}, formations: {}, contrats: {}, repartitions: {}, reunions: {} });
   // Mode démonstration (sans serveur) : mots de passe de test
   const MDP_DEMO = { "demo-amaury": "gerante", "demo-gerante": "gerante", "demo-employe": "employe", "demo-cuisinier": "cuisinier" };
   // Ce que le cuisinier peut modifier : nourriture et denrées de cuisine
@@ -420,6 +420,7 @@
     $('[data-p="packs"]').hidden = !session;
     $('[data-p="comptes"]').hidden = !accesLivre();
     $("#nav-repartition").hidden = !estElvara();
+    $("#nav-reunions").hidden = false;
     setTimeout(verifierRepartition, 1500);
     $('[data-p="carte"]').hidden = !accesCarte();
     $("#j-inventaire").hidden = !responsable();
@@ -433,7 +434,7 @@
     else charger();
   }
   function quitter() {
-    session = null; local.del("session"); $("#nav-repartition").hidden = true;
+    session = null; local.del("session"); $("#nav-repartition").hidden = true; $("#nav-reunions").hidden = true;
     $("#registre").hidden = true; $("#ecran-connexion").hidden = false;
   }
   $("#form-connexion").onsubmit = async e => {
@@ -476,7 +477,7 @@
   /* =================================================================
      ONGLETS
      ================================================================= */
-  let onglet = location.hash === "#contrats" ? "contrats" : "accueil";
+  let onglet = location.hash === "#contrats" ? "contrats" : location.hash === "#reunions" ? "reunions" : "accueil";
   $$("#onglets-prive [data-p]").forEach(b => b.onclick = () => { $("#menu-tresor").hidden = true; $("#o-tresor").setAttribute("aria-expanded", "false"); montrer(b.dataset.p); });
   // Onglet « Trésorerie » : menu déroulant (alchimie / cuisine)
   $("#o-tresor").onclick = e => {
@@ -493,9 +494,10 @@
     if (p === "comptes" && !accesLivre()) p = "accueil";
     onglet = p;
     // Lien « Contrats » de l'en-tête : actif quand on est sur les contrats
-    $$("#nav a").forEach(a => a.classList.toggle("actif", a.id === "nav-contrats" ? p === "contrats" : a.getAttribute("href") === "prive.html" && p !== "contrats"));
-    if (p === "contrats" && location.hash !== "#contrats") history.replaceState(null, "", "#contrats");
-    if (p !== "contrats" && location.hash === "#contrats") history.replaceState(null, "", location.pathname);
+    const pageHaut = p === "contrats" || p === "reunions";
+    $$("#nav a").forEach(a => a.classList.toggle("actif", a.id === "nav-contrats" ? p === "contrats" : a.id === "nav-reunions" ? p === "reunions" : a.getAttribute("href") === "prive.html" && !pageHaut));
+    if (pageHaut && location.hash !== "#" + p) history.replaceState(null, "", "#" + p);
+    if (!pageHaut && (location.hash === "#contrats" || location.hash === "#reunions")) history.replaceState(null, "", location.pathname);
     // En arrivant sur une trésorerie : d'abord la sélection (ensemble, offres, personne)
     if (p.startsWith("tresor-")) { tresorDom = p.slice(7); tresorQui = null; }
     const panneau = p.startsWith("tresor-") ? "tresor" : p;
@@ -523,6 +525,8 @@
     if (onglet === "journal") renderJournal();
     if (onglet === "formations") renderFormations();
     if (onglet === "contrats") renderContrats();
+    if (onglet === "reunions") renderReunions();
+    majPastilleReunion();
     const nf = responsable() ? formations().filter(f => f.statut === "demandee").length : 0;
     $("#p-formations").hidden = !nf; $("#p-formations").textContent = nf;
     const nn = responsable() ? Object.values(D.notes || {}).filter(n => n.statut === "nouvelle").length : 0;
@@ -2522,6 +2526,62 @@ ${nom} peut quitter la boutique en prévenant la gérance. La gérance peut mett
     return ["En attente des signatures", "attente"];
   }
   let ctOuverts = new Set();
+  /* ---------- RÉUNIONS : comptes rendus de chaque semaine (collection « reunions ») ----------
+     Tout le monde lit ; Elvara, Amaury, Edmond (et Viviane) écrivent. Les comptes rendus
+     lus sont retenus sur l'appareil : un signal rouge annonce un compte rendu non lu. */
+  const reunions = () => { const R = Object.assign({}, typeof REUNIONS_DEPART !== "undefined" ? REUNIONS_DEPART : {}, D.reunions || {});
+    return Object.keys(R).filter(id => R[id] && !R[id].supprime).map(id => Object.assign({ id }, R[id]))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.cree || "").localeCompare(String(a.cree || ""))); };
+  const cleLu = () => "reunions-lues-" + norm(session ? session.nom : "");
+  const reunionsLues = () => { try { return JSON.parse(localStorage.getItem("fiole-" + cleLu()) || "[]"); } catch (e) { return []; } };
+  const signeReunion = r => r.id + "@" + (r.modifie || r.cree || r.date);   // une modification compte comme nouvelle
+  const nonLues = () => { const L = reunionsLues(); return reunions().filter(r => !L.includes(signeReunion(r))); };
+  function majPastilleReunion() {
+    if (!session) return; const n = nonLues().length;
+    $("#reu-pastille").hidden = !n; $("#reu-pastille").textContent = n || "";
+    $("#nav-reunions").title = n ? n + " compte" + (n > 1 ? "s" : "") + " rendu" + (n > 1 ? "s" : "") + " non lu" + (n > 1 ? "s" : "") : "Comptes rendus de réunion";
+  }
+  let reuNouv = [];
+  function renderReunions() {
+    $("#reu-ajouter").hidden = !responsable();
+    const R = reunions(), L = reunionsLues();
+    if (!reuNouv.length) reuNouv = R.filter(r => !L.includes(signeReunion(r))).map(r => r.id);
+    $("#reu-liste").innerHTML = R.length ? R.map((r, i) => `<article class="reu-carte cadre${reuNouv.includes(r.id) ? " nouveau" : ""}">
+      <header class="reu-tete"><div><h3>${esc(r.titre || "Réunion")} <small class="mute">du ${new Date(r.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</small></h3>
+        ${reuNouv.includes(r.id) ? `<span class="etat bas">Nouveau</span>` : ""}${i === 0 ? `<span class="etat ok">Dernière réunion</span>` : ""}</div>
+        ${responsable() ? `<div class="reu-act"><button class="btn-sobre btn-petit" type="button" data-reu-mod="${r.id}">Modifier</button><button class="btn-sobre btn-petit" type="button" data-reu-del="${r.id}">Supprimer</button></div>` : ""}</header>
+      <ul class="reu-points">${(r.points || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+      <p class="mute reu-par">Compte rendu de ${esc(r.par || "la gérance")}${r.modifie ? " · modifié par " + esc(r.modifiePar || "") + " le " + new Date(r.modifie).toLocaleDateString("fr-FR") : ""}</p>
+    </article>`).join("") : `<p class="vide">Aucun compte rendu pour le moment.</p>`;
+    // Tout ce qui est affiché est maintenant lu (le badge « Nouveau » reste jusqu'au prochain passage)
+    try { localStorage.setItem("fiole-" + cleLu(), JSON.stringify(R.map(signeReunion))); } catch (e) {}
+    majPastilleReunion();
+  }
+  $("#nav-reunions").addEventListener("click", e => { if (!session) return; e.preventDefault(); $("#nav").classList.remove("ouvert"); reuNouv = []; montrer("reunions"); });
+  let reuEdit = null;
+  function ouvrirReunion(r) {
+    reuEdit = r ? r.id : null; const f = $("#form-reunion");
+    $("#reu-form-titre").textContent = r ? "Modifier le compte rendu" : "Nouveau compte rendu";
+    f.date.value = r ? r.date : aujourdhui(); f.titre.value = r ? r.titre || "" : ""; f.points.value = r ? (r.points || []).join("\n") : "";
+    ouvrirF("#f-reunion");
+  }
+  $("#reu-ajouter").onclick = () => ouvrirReunion(null);
+  $("#reu-liste").addEventListener("click", e => {
+    const m = e.target.closest("[data-reu-mod]"), d = e.target.closest("[data-reu-del]");
+    if (m) ouvrirReunion(reunions().find(r => r.id === m.dataset.reuMod));
+    if (d && confirm("Supprimer ce compte rendu ?")) enregistrer("reunions", { [d.dataset.reuDel]: (typeof REUNIONS_DEPART !== "undefined" && REUNIONS_DEPART[d.dataset.reuDel]) ? { supprime: true } : null }, "Compte rendu supprimé");
+  });
+  $("#form-reunion").addEventListener("submit", e => {
+    e.preventDefault(); const f = e.target, points = f.points.value.split("\n").map(x => x.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
+    if (!points.length) return;
+    const now = new Date().toISOString(), base = { date: f.date.value, titre: f.titre.value.trim() || "Réunion de la semaine", points };
+    const id = reuEdit || "reunion-" + f.date.value + "-" + Date.now().toString(36);
+    const old = reunions().find(r => r.id === reuEdit);
+    enregistrer("reunions", { [id]: reuEdit ? Object.assign({ par: old ? old.par : session.nom, cree: old && old.cree || now }, base, { modifie: now, modifiePar: session.nom, supprime: null })
+      : Object.assign(base, { par: session.nom, cree: now }) }, reuEdit ? "Compte rendu modifié" : "Compte rendu publié : tout le monde le verra");
+    $("#f-reunion").hidden = true;
+  });
+
   function renderContrats() {
     $("#ct-ajouter").hidden = !responsable();
     $("#ct-aide").textContent = responsable()

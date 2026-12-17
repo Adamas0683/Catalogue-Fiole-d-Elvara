@@ -1002,3 +1002,21 @@ body.front-edit .sceau-ing { opacity: .45; }
 .rep-resume { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 560px) { .rep-resume { grid-template-columns: 1fr; } }
 .rep-table tr.rep-retour td { border-top: 2px solid var(--filet-fort); }
+
+/* Réunions : lien d'en-tête avec signal « non lu », comptes rendus */
+#nav .lien-reunions { position: relative; }
+.pastille-nav { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--rouge); color: #f7e9cf; font: 600 .72rem/1 var(--corps, serif); vertical-align: 2px; animation: reu-pulse 1.8s ease-in-out infinite; }
+.pastille-nav[hidden] { display: none; }
+@keyframes reu-pulse { 50% { box-shadow: 0 0 0 4px rgba(150, 40, 30, .18); } }
+@media (prefers-reduced-motion: reduce) { .pastille-nav { animation: none; } }
+#reu-liste { display: grid; gap: 14px; }
+.reu-carte { padding: 14px 18px; background: rgba(255,250,236,.55); border: 1px solid var(--filet-fort); }
+.reu-carte.nouveau { border-left: 4px solid var(--rouge); }
+.reu-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.reu-tete h3 { margin: 0 8px 4px 0; display: inline; font: 400 1.2rem var(--tete); }
+.reu-tete h3 small { font: italic .9rem var(--corps, serif); }
+.reu-tete .etat { margin-right: 6px; }
+.reu-act { display: flex; gap: 6px; }
+.reu-points { margin: 10px 0 6px; padding-left: 1.2em; display: grid; gap: 6px; line-height: 1.5; }
+.reu-par { font-size: .85rem; margin: 6px 0 0; }
+#form-reunion textarea { width: 100%; resize: vertical; }

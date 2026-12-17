@@ -76,6 +76,20 @@ const ANCIENS = ["Belrand", "Askaal"];
 // Employés qui peuvent PROPOSER une offre d'achat (validée ensuite par Elvara, Amaury ou Edmond).
 // À garder identique à PROPOSEURS_OFFRE dans serveur.gs.
 const PROPOSEURS_OFFRE = ["Aldéric"];
+// Comptes rendus de réunion de départ (onglet « Réunion ») : ceux ajoutés depuis le site
+// (collection « reunions ») s'y ajoutent ; un compte rendu modifié sur le site remplace celui-ci.
+const REUNIONS_DEPART = {
+  "reunion-2026-12-17": { date: "2026-12-17", titre: "Réunion de la semaine", par: "Elvara", points: [
+    "L'objectif par employé est maintenant de 157 septims par semaine, idéalement entre 157 et 350 septims, pour que la Fiole reste rentable.",
+    "Chacun recevra une bannière, à créer dans le même style que celle d'Hestelle : voyez avec elle.",
+    "Nous avons reçu le prix des potions médicinale, de soin profus et de réanimation.",
+    "Nous avons défini ensemble les prix d'achat des ingrédients de Bruma.",
+    "Aldéric a pour mission cette semaine de répertorier les peaux de ragnard sur la carte.",
+    "Quand vous êtes absents, n'oubliez pas de m'envoyer une petite missive : je comprends parfaitement que vous ne soyez pas toujours disponibles. Sans nouvelles de votre présence, je serai dans l'obligation de ne pas payer votre citoyenneté.",
+    "Ayden, tiens-nous au courant de l'avancement des commandes en cours, pour que l'on puisse t'aider.",
+    "Pour finir, vérifiez bien que vous avez signé votre contrat d'engagement avec la Fiole.",
+  ] },
+};
 
 // Châtelleries de Bordeciel (utilisées pour la carte et les accords)
 const CHATELLERIES = ["Haafingar", "Hjaalmarche", "la Crevasse", "Blancherive", "Épervine", "le Clos", "Fortdhiver", "Estemarche", "la Brèche"];
