@@ -209,6 +209,7 @@
       if (c.collection === "packs" && Object.values(c.changements).some(k => k && (k.lignes || []).some(l => byPot[l.article] && byPot[l.article].interdit))) throw new Error("Un pack ne peut pas contenir d'objet interdit.");
       if (c.collection === "carte" && !editeurCarte()) throw new Error("Seul Aldéric peut modifier la carte des récoltes.");
       if (c.collection === "comptes" && !accesLivre()) throw new Error("Le livre des comptes est réservé à Elvara, Edmond et Amaury.");
+      if (c.collection === "reunions" && !redacteurReunion()) throw new Error("Seuls Elvara, Amaury et Edmond rédigent les comptes rendus de réunion.");
       if (c.collection === "repartitions" && !estElvara()) throw new Error("Seule Elvara fait les comptes de la semaine.");
       if (!peutEN() && c.collection === "eaunoire") {
         const EN0 = db.donnees.eaunoire || {}, ok = Object.keys(c.changements).every(id => { const v = c.changements[id], a = EN0[id];
@@ -2527,8 +2528,9 @@ ${nom} peut quitter la boutique en prévenant la gérance. La gérance peut mett
   }
   let ctOuverts = new Set();
   /* ---------- RÉUNIONS : comptes rendus de chaque semaine (collection « reunions ») ----------
-     Tout le monde lit ; Elvara, Amaury, Edmond (et Viviane) écrivent. Les comptes rendus
+     Tout le monde lit ; seuls Elvara, Amaury et Edmond écrivent. Les comptes rendus
      lus sont retenus sur l'appareil : un signal rouge annonce un compte rendu non lu. */
+  const redacteurReunion = nomIn(["Elvara", "Amaury", "Edmond"]);   // pas Viviane
   const reunions = () => { const R = Object.assign({}, typeof REUNIONS_DEPART !== "undefined" ? REUNIONS_DEPART : {}, D.reunions || {});
     return Object.keys(R).filter(id => R[id] && !R[id].supprime).map(id => Object.assign({ id }, R[id]))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.cree || "").localeCompare(String(a.cree || ""))); };
@@ -2543,13 +2545,13 @@ ${nom} peut quitter la boutique en prévenant la gérance. La gérance peut mett
   }
   let reuNouv = [];
   function renderReunions() {
-    $("#reu-ajouter").hidden = !responsable();
+    $("#reu-ajouter").hidden = !redacteurReunion();
     const R = reunions(), L = reunionsLues();
     if (!reuNouv.length) reuNouv = R.filter(r => !L.includes(signeReunion(r))).map(r => r.id);
     $("#reu-liste").innerHTML = R.length ? R.map((r, i) => `<article class="reu-carte cadre${reuNouv.includes(r.id) ? " nouveau" : ""}">
       <header class="reu-tete"><div><h3>${esc(r.titre || "Réunion")} <small class="mute">du ${new Date(r.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</small></h3>
         ${reuNouv.includes(r.id) ? `<span class="etat bas">Nouveau</span>` : ""}${i === 0 ? `<span class="etat ok">Dernière réunion</span>` : ""}</div>
-        ${responsable() ? `<div class="reu-act"><button class="btn-sobre btn-petit" type="button" data-reu-mod="${r.id}">Modifier</button><button class="btn-sobre btn-petit" type="button" data-reu-del="${r.id}">Supprimer</button></div>` : ""}</header>
+        ${redacteurReunion() ? `<div class="reu-act"><button class="btn-sobre btn-petit" type="button" data-reu-mod="${r.id}">Modifier</button><button class="btn-sobre btn-petit" type="button" data-reu-del="${r.id}">Supprimer</button></div>` : ""}</header>
       <ul class="reu-points">${(r.points || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul>
       <p class="mute reu-par">Compte rendu de ${esc(r.par || "la gérance")}${r.modifie ? " · modifié par " + esc(r.modifiePar || "") + " le " + new Date(r.modifie).toLocaleDateString("fr-FR") : ""}</p>
     </article>`).join("") : `<p class="vide">Aucun compte rendu pour le moment.</p>`;
