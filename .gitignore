@@ -1,0 +1,3 @@
+# Code du serveur Google (Apps Script) : il contient les vrais mots de passe,
+# il ne doit jamais aller sur GitHub.
+serveur.gs
